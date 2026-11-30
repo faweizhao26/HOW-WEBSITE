@@ -26,6 +26,21 @@ Never add a service-role key to `NEXT_PUBLIC_*` variables.
 
 ## Docker Deployment
 
+With Docker Compose installed, configure `.env.local` from `.env.example` with
+public Supabase credentials and your HTTPS `SITE_URL`, then run:
+
+```bash
+make build  # Build the Docker image
+make up     # Start in the background at http://127.0.0.1:3027
+make down   # Stop and remove the container (keeps the image)
+```
+
+The commands load `.env.local` when present; exported shell variables take
+precedence. Use `ENV_FILE=.env.production` with each command to select another
+file. Set `HOST_PORT` or `BIND_ADDRESS` to override the host port and binding.
+After code or build configuration changes, run `make build` followed by `make up`
+to replace the running container. `make up` does not build automatically.
+
 The root `Dockerfile` builds the full Next.js server, including auth, registration
 and admin. See [Docker deployment](docs/DOCKER_DEPLOYMENT.md) for build arguments,
 reverse proxy setup and verification on the 2026 server. Docker deployment does

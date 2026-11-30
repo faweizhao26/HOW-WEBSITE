@@ -14,19 +14,23 @@ standalone。容器以非 root 用户运行，监听 3000 端口，包含服务�
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`：同一项目的公开 anon key，绝不是 service-role key。
 - `SITE_URL`：2027 站的完整 HTTPS 源地址，如 `https://how2027.example.org`，不能带路径。
 
-构建时传入配置，默认使用正式数据模式：
+需要安装 Docker Compose。可将以上配置写入 `.env.local`（参考 `.env.example`），
+或在 shell 中用 `export` 导出。shell 环境变量优先于配置文件。
+默认使用正式数据模式：
 
 ```sh
-docker build \
-  --build-arg NEXT_PUBLIC_SUPABASE_URL \
-  --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY \
-  --build-arg SITE_URL \
-  -t how-2027:release .
-docker run -d --name how-2027 --restart unless-stopped \
-  -p 127.0.0.1:3027:3000 how-2027:release
+make build
+make up
+# 停止并删除服务容器，保留镜像：
+make down
 ```
 
-以上变量须用 `export` 导出后执行构建。`NEXT_PUBLIC_*` 会在编译时写入客户端，
+`make up` 使用已构建的 `how-2027:release` 镜像，后台运行并自动重启，
+默认绑定 `127.0.0.1:3027`。代码或构建配置更新后，依次执行 `make build` 和
+`make up`。可用 `ENV_FILE=.env.production` 为三个命令指定其他配置文件；
+`HOST_PORT` 和 `BIND_ADDRESS` 可覆盖默认监听设置。
+
+`NEXT_PUBLIC_*` 会在编译时写入客户端，
 更换 Supabase 项目须重建镜像；更换对外域名也重建，确保静态 sitemap/robots
 与页面元数据一致。本次继续使用原 Supabase，不需要把数据库、Auth 或媒体存储装进容器。
 如在另一台机器构建，镜像平台必须匹配部署服务器：`x86_64` 对应
