@@ -148,7 +148,7 @@ test("speaker lifecycle is available in admin and public navigation", () => {
   assert.match(publicPage, /result\.status === "empty"/)
 
   const header = read("src/components/layout/header.tsx")
-  const footer = read("src/components/layout/footer.tsx")
+  const footer = read("src/components/layout/footer-view.tsx")
   const adminNavigation = renderAdminNavigation("/admin/speakers")
   assert.match(header, /href:\s*"\/speakers"/)
   assert.match(footer, /href="\/speakers"/)

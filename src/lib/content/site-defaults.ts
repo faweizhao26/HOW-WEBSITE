@@ -454,8 +454,8 @@ export const defaultSiteContent = {
             "zh": "1. 我们收集的信息"
           },
           "body": {
-            "en": "When you register for HOW 2027, we collect your name, email address, phone number, company, and position. When you submit a proposal, we collect the session title, abstract, and speaker information.",
-            "zh": "当您注册 HOW 2027 时，我们收集您的姓名、邮箱地址、手机号码、公司和职位。当您提交演讲提案时，我们收集演讲标题、摘要和讲者信息。"
+            "en": "When you register for HOW 2027, we collect your name, email address, phone number, company, and position. If you choose Google sign-in, we receive basic Google profile details and your email address to set up and sign in to your account. When you submit a proposal, we collect the session title, abstract, and speaker information.",
+            "zh": "当您注册 HOW 2027 时，我们收集您的姓名、邮箱地址、手机号码、公司和职位。如果您选择使用 Google 登录，我们会获取您的基本个人资料和邮箱地址，用于创建账号和登录。当您提交演讲提案时，我们收集演讲标题、摘要和讲者信息。"
           },
           "items": [],
           "imageUrl": "",

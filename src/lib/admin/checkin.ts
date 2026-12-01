@@ -23,7 +23,7 @@ export async function searchCheckinRecords(client: Client, query: string, signal
   if (text.length < 2) return []
   const pattern = JSON.stringify(`%${text.replace(/[\\%_]/g, "\\$&")}%`)
   const request = client.from("registrations").select("*, ticket_types(name, name_zh)")
-    .or(["name", "email", "phone"].map(field => `${field}.ilike.${pattern}`).join(","))
+    .or(["name", "email", "phone", "external_ticket_id"].map(field => `${field}.ilike.${pattern}`).join(","))
     .order("checked_in", { ascending: true }).order("created_at", { ascending: false }).limit(20)
   const { data, error } = await (signal ? request.abortSignal(signal) : request)
   if (error) throw error

@@ -333,7 +333,10 @@ export type ChannelCodeUpdate = Partial<Omit<ChannelCode, "id" | "created_at">>
 
 export type Registration = {
   id: string
-  user_id: string
+  user_id: string | null
+  external_event_key?: string | null
+  external_ticket_id?: string | null
+  external_ticket_type?: string | null
   ticket_type_id: string | null
   channel_code: string | null
   name: string

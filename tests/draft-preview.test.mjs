@@ -84,6 +84,21 @@ test("outreach views hide empty modules and render only enabled prepared content
   assert.equal(render(OutreachPageView), "")
 })
 
+test("published footer uses localized overrides without changing the conference name or navigation destinations", async () => {
+  const settings = { ...defaultSiteSettings, footer_title_zh: "大会社区", footer_subtitle: "Open source in Beijing", footer_navigate_zh: "会议信息", footer_contact: " " }
+  const load = loader({ "@/lib/content/public": { getPublishedSettings: async () => ({ status: "ready", data: settings }) } })
+  const { Footer } = load("@/components/layout/footer")
+  const zh = renderToStaticMarkup(await Footer({ locale: "zh" }))
+  const en = renderToStaticMarkup(await Footer({ locale: "en" }))
+  assert.match(zh, /大会社区/)
+  assert.match(zh, /会议信息/)
+  assert.match(zh, /href="\/about"/)
+  assert.match(en, /HOW 2027/)
+  assert.match(en, /Open source in Beijing/)
+  assert.match(en, />Contact<\/h4>/)
+  assert.doesNotMatch(en, /大会社区|会议信息/)
+})
+
 test("homepage promotes configured conference name and renders accessible FAQ using the same draft content", () => {
   const load = loader({ "@/components/home/hero-motion": { HeroMotion: () => null }, "@/components/countdown": { Countdown: () => null } })
   const { HomeView } = load("@/components/content/site-views")
@@ -308,7 +323,7 @@ test("iframe handshake renders all nine real draft views, blocks links, and keep
   }, { ...env, Element })("@/components/admin/settings-preview-frame")
   const content = parseSiteContent(defaultSiteSettings)
   content.pages.about.title = { en: "Draft about", zh: "草稿介绍" }
-  const settings = { ...defaultSiteSettings, hero_title: "Unsaved hero", contact_email: "unsaved@example.com", site_content: JSON.stringify(content), cfp_intro: "Draft CFP policy" }
+  const settings = { ...defaultSiteSettings, hero_title: "Unsaved hero", footer_navigate: "Draft navigation heading", contact_email: "unsaved@example.com", site_content: JSON.stringify(content), cfp_intro: "Draft CFP policy" }
   const props = { settings: null, locale: "en", theme: "dark", sessions: { status: "empty" }, sponsors: { status: "empty" } }
   const render = () => h.render(SettingsPreviewFrame, props)
   let tree = render()
@@ -324,6 +339,7 @@ test("iframe handshake renders all nine real draft views, blocks links, and keep
     h.flush()
     const html = renderToStaticMarkup(tree)
     assert.match(html, expected)
+    assert.match(html, /<footer[^>]*>.*Draft navigation heading/s)
     assert.match(html, /data-settings-preview/)
     assert.doesNotMatch(html, /faweizhao26@gmail.com/)
     if (page === "about") {

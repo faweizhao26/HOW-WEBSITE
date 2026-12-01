@@ -7,6 +7,7 @@ import { useEffect, useState } from "react"
 import type { MouseEvent, FormEvent } from "react"
 import { HomeView, SitePageView, VenueView, SponsorsView } from "@/components/content/site-views"
 import { ContentUnavailable } from "@/components/content/content-blocks"
+import { FooterView } from "@/components/layout/footer-view"
 import { LocaleProvider } from "@/lib/i18n/provider"
 import { getSettingsIssues } from "@/lib/content/settings-validation"
 import { contentText, parseSiteContent } from "@/lib/content/site-content"
@@ -139,6 +140,7 @@ body:has([data-settings-preview]) > main { padding-top: 0 !important; }`}</style
           : draft.page === "cfp" ? <CFPPreview settings={props.settings} locale={draft.locale} />
           : draft.page === "faq" ? <FAQPreview {...props} />
           : <SitePageView {...props} page={draft.page} />}
+        {props && <FooterView {...props} />}
       </LocaleProvider>
     </div>
   )

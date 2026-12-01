@@ -87,7 +87,7 @@ test("check-in search quotes filter syntax and rejects unreadable results", asyn
   const result = await searchCheckinRecords(client(url => {
     const params = new URL(url).searchParams
     const pattern = JSON.stringify('%A, (B) "C" \\%\\_\\\\%')
-    assert.equal(params.get("or"), `(name.ilike.${pattern},email.ilike.${pattern},phone.ilike.${pattern})`)
+    assert.equal(params.get("or"), `(name.ilike.${pattern},email.ilike.${pattern},phone.ilike.${pattern},external_ticket_id.ilike.${pattern})`)
     assert.equal(params.get("limit"), "20")
     return json([{ id: "match" }])
   }), query)
@@ -120,4 +120,6 @@ test("printed badge treats all attendee and ticket content as text", async () =>
   assert.match(html, /size:90mm 55mm/)
   assert.match(html, /Content-Security-Policy/)
   assert.ok(buildBadgeHTML(reg, "zh").includes("中文 &lt;票&gt;"))
+  const imported = buildBadgeHTML({ ...reg, ticket_types: null, external_ticket_type: "外部 <票>" }, "zh")
+  assert.ok(imported.includes("外部 &lt;票&gt;"))
 })

@@ -44,3 +44,14 @@ test("a callback behind a reverse proxy redirects to the public host without the
   const response = await get("/auth/callback?next=%2Fregister", "https://0.0.0.0:3000", { Host: "conference.example" })
   assert.equal(response.headers.get("location"), "https://conference.example/auth/login?error=auth_failed&redirect=%2Fregister")
 })
+
+test("Google PKCE returns to the requested page; canceled authorization gets a Google-specific message", async () => {
+  const get = route({ exchangeCodeForSession: async code => {
+    assert.equal(code, "google-code")
+    return { data: { session: { access_token: "fixture" } }, error: null }
+  } })
+  const success = await get("/auth/callback?flow=google&next=%2Fcfp&code=google-code")
+  assert.equal(success.headers.get("location"), "https://conference.example/cfp")
+  const canceled = await get("/auth/callback?flow=google&next=%2Fcfp&error=access_denied&error_description=upstream-details")
+  assert.equal(canceled.headers.get("location"), "https://conference.example/auth/login?error=google_auth_failed&redirect=%2Fcfp")
+})

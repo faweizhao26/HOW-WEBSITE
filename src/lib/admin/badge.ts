@@ -6,11 +6,11 @@ function escapeText(value: string | null | undefined): string {
   return (value ?? "").replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]!)
 }
 
-export function buildBadgeHTML(registration: Pick<RegistrationRecord, "name" | "company" | "ticket_types">, locale: Locale, settings: Record<string, string> = {}): string {
+export function buildBadgeHTML(registration: Pick<RegistrationRecord, "name" | "company" | "ticket_types" | "external_ticket_type">, locale: Locale, settings: Record<string, string> = {}): string {
   const config = parseBadgePrintSettings(settings)
   const name = escapeText(registration.name)
   const company = escapeText(registration.company)
-  const ticket = escapeText(locale === "zh" ? registration.ticket_types?.name_zh || registration.ticket_types?.name : registration.ticket_types?.name)
+  const ticket = escapeText(registration.external_ticket_type || (locale === "zh" ? registration.ticket_types?.name_zh || registration.ticket_types?.name : registration.ticket_types?.name))
   const conference = escapeText(settings.conference_name || "HOW 2027")
   const color = config.style === "color"
   return `<!DOCTYPE html><html lang="${locale}"><head><meta charset="utf-8">

@@ -6,6 +6,7 @@ import { isPastConferenceEntry } from "./past-conferences.ts"
 import type { Bilingual } from "./site-content.ts"
 import { parseBadgePrintSettings } from "../admin/badge-settings.ts"
 import { invalidRegistrationSettings } from "../registration/settings.ts"
+import { footerCopyFields, footerCopyKey, footerCopyMaxLength } from "./footer-copy.ts"
 
 export type SettingsIssue = { path: string; label: Bilingual; message: Bilingual }
 const names: Record<string, Bilingual> = {
@@ -57,6 +58,12 @@ export function getSettingsIssues(settings: Record<string, string>): SettingsIss
     add("badge_print", { en: "Check paper dimensions and margins: width 40–150 mm, height 25–150 mm, padding 0–8 mm; keep a printable area of at least 30 × 17 mm.", zh: "请检查纸张和内边距：宽 40–150 mm、高 25–150 mm、内边距 0–8 mm；内容区域至少保留 30 × 17 mm。" }, { en: "Badge printing", zh: "胸牌打印" })
   }
   for (const key of requiredSettingsKeys) if (!settings[key]?.trim()) add(key, { en: "This field is required.", zh: "此项必填。" })
+  for (const field of footerCopyFields) for (const locale of ["en", "zh"] as const) {
+    const key = footerCopyKey(field.key, locale)
+    if ((settings[key]?.trim().length ?? 0) > footerCopyMaxLength) add(key,
+      { en: `Maximum ${footerCopyMaxLength} characters.`, zh: `最多 ${footerCopyMaxLength} 字。` },
+      { en: `${field.label.en} (${locale === "zh" ? "Chinese" : "English"})`, zh: `${field.label.zh}（${locale === "zh" ? "中文" : "英文"}）` })
+  }
   if (settings.conference_date && !/^2027([.-])4([.-])16-4([.-])18$/.test(settings.conference_date)) add("conference_date", { en: "Use 2027.4.16-4.18.", zh: "日期须为 2027.4.16-4.18。" })
   if (settings.contact_email && !z.email().safeParse(settings.contact_email).success) add("contact_email", { en: "Enter a valid email address.", zh: "请填写有效邮箱。" })
   for (const key of invalidRegistrationSettings(settings)) {
