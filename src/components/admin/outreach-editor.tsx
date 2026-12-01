@@ -15,7 +15,7 @@ export function OutreachEditor({ value, onChange, locale }: { value: Outreach; o
   return <div className="min-w-0 space-y-5" data-setting-path="outreach">
     <h2 className="text-lg font-semibold">{label("筹备资料与赞助方案", "Conference resources and sponsorship")}</h2>
     <p className="text-sm text-muted-foreground">{label("新模块默认隐藏。启用并填写实际内容后才展示；保存草稿不会改变正式网站，需预览确认后发布。", "New modules are hidden by default. Enable and fill them before they appear. Draft saves do not change the live site; preview and publish when ready.")}</p>
-    <details className="border-b pb-4"><summary className="cursor-pointer py-2 font-medium">{label("赞助方案与招商 PDF", "Sponsorship packages and prospectus")}</summary><div className="space-y-5 pt-4">
+    <details id="settings-section-sponsor-packages" className="border-b pb-4"><summary className="cursor-pointer py-2 font-medium">{label("赞助方案与招商 PDF", "Sponsorship packages and prospectus")}</summary><div className="space-y-5 pt-4">
       <Enabled path="outreach.sponsorship.enabled" label={label("公开赞助方案", "Show sponsorship packages")} checked={sponsor.enabled} onChange={enabled => setSponsor({ ...sponsor, enabled })} />
       <SiteMediaField kind="document" path="outreach.sponsorship.prospectusUrl" label={label("招商 PDF", "Sponsorship PDF")} value={sponsor.prospectusUrl} locale={locale} onChange={prospectusUrl => setSponsor({ ...sponsor, prospectusUrl })} />
       {sponsor.tiers.map((tier, index) => {
@@ -34,7 +34,7 @@ export function OutreachEditor({ value, onChange, locale }: { value: Outreach; o
       const page = value[key], path = `outreach.${key}`
       const save = (next: typeof page) => onChange({ ...value, [key]: next })
       const title = { media: label("宣传资料中心", "Media resources"), speakerGuide: label("讲者指南", "Speaker guide"), progress: label("首页筹备进展", "Homepage updates") }[key]
-      return <details key={key} className="border-b pb-4"><summary className="cursor-pointer py-2 font-medium">{title}</summary><div className="space-y-4 pt-4">
+      return <details key={key} id={`settings-section-${key === "speakerGuide" ? "speaker-guide" : key}`} className="border-b pb-4"><summary className="cursor-pointer py-2 font-medium">{title}</summary><div className="space-y-4 pt-4">
         <Enabled path={`${path}.enabled`} label={label("公开此模块及入口", "Show module and links")} checked={page.enabled} onChange={enabled => save({ ...page, enabled })} />
         <CopyField path={`${path}.title`} label={label("标题", "Title")} value={page.title} onChange={title => save({ ...page, title })} />
         <CopyField path={`${path}.intro`} label={label("导语", "Introduction")} multiline value={page.intro} onChange={intro => save({ ...page, intro })} />

@@ -124,7 +124,7 @@ export function BlocksEditor({ rows, path, onChange, locale, pastConferences = f
   const sections = rows.flatMap((row, index) => pastConferences && isPastConferenceEntry(row) ? [] : [{ row, index }])
   const isPastSection = (row: ContentBlock) => pastConferences && row.id === pastConferencesId
   return <div data-setting-path={path} className="space-y-4">
-    {sections.map(({ row, index }, order) => <details key={row.id} className="border-b pb-4">
+    {sections.map(({ row, index }, order) => <details key={row.id} id={isPastSection(row) ? "settings-section-past-conferences" : undefined} className="border-b pb-4">
       <summary className="cursor-pointer break-words py-2 font-medium">{order + 1}. {row.title[locale] || row.title.en || (zh ? "新栏目" : "New section")}</summary>
       <div className="space-y-4 pt-3">
         <MoveButtons index={order} count={sections.length} locale={locale}
@@ -137,7 +137,7 @@ export function BlocksEditor({ rows, path, onChange, locale, pastConferences = f
     </details>)}
     <div className="flex flex-wrap gap-2">
       <Button type="button" variant="outline" disabled={rows.length >= 50} onClick={() => onChange([...rows, newContentBlock(crypto.randomUUID())])}><Plus />{zh ? "添加栏目" : "Add section"}</Button>
-      {pastConferences && !sections.some(({ row }) => isPastSection(row)) && <Button type="button" variant="outline" disabled={rows.length >= 50} onClick={() => onChange([...rows, { ...newContentBlock(pastConferencesId), title: { en: "Past Conferences", zh: "往届回顾" } }])}><Plus />{zh ? "添加往届回顾栏目" : "Add past conferences section"}</Button>}
+      {pastConferences && !sections.some(({ row }) => isPastSection(row)) && <Button id="settings-section-past-conferences" type="button" variant="outline" disabled={rows.length >= 50} onClick={() => onChange([...rows, { ...newContentBlock(pastConferencesId), title: { en: "Past Conferences", zh: "往届回顾" } }])}><Plus />{zh ? "添加往届回顾栏目" : "Add past conferences section"}</Button>}
     </div>
   </div>
 }

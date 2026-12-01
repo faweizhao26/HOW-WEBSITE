@@ -94,7 +94,7 @@ test("Attend placeholder content is wired into the public site", () => {
 
   const translations = read("src/lib/i18n/translations.ts")
   const header = read("src/components/layout/header.tsx")
-  const footer = read("src/components/layout/footer.tsx")
+  const footer = read("src/components/layout/footer-view.tsx")
   const home = read("src/components/content/site-views.tsx")
   assert.match(read("src/app/page.tsx"), /<HomeView settings=\{settings\} content=\{content\}/)
 
@@ -160,7 +160,7 @@ test("Home page uses an interactive motion hero background", () => {
 test("Sponsor recruitment contact is visible on public sponsor surfaces", () => {
   const views = read("src/components/content/site-views.tsx")
   const chatbot = read("src/components/chatbot.tsx")
-  const footer = read("src/components/layout/footer.tsx")
+  const footer = read("src/components/layout/footer-view.tsx")
   const conduct = read("src/app/code-of-conduct/page.tsx")
   const privacy = read("src/app/privacy/page.tsx")
   const settings = read("src/app/admin/settings/page.tsx")

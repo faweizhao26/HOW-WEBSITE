@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
 import { MediaUploadContext } from "@/components/admin/site-media-field"
 import { SettingsPreview } from "@/components/admin/settings-preview"
+import { SettingsDirectory } from "@/components/admin/settings-directory"
 import { UnsavedSettingsGuard } from "@/components/admin/unsaved-settings-guard"
 import { getSettingsIssues } from "@/lib/content/settings-validation"
 import { SiteContentEditor } from "@/components/admin/site-content-editor"
@@ -30,6 +31,7 @@ import { isMockMode } from "@/lib/utils"
 import { saveSettingsDraft, SettingsDraftConflictError } from "@/lib/admin/settings-draft"
 import { BadgePrintSettings } from "@/components/admin/badge-print-settings"
 import { getRegistrationOptions, registrationToggleKeys } from "@/lib/registration/settings"
+import { footerCopyFields, footerCopyKey, footerCopyMaxLength, footerCopyText } from "@/lib/content/footer-copy"
 
 type SettingsData = { draft: Record<string, string>; releases: SiteSettingsRelease[] }
 
@@ -194,8 +196,8 @@ export default function AdminSettingsPage() {
   }
 
   return (
-    <form noValidate onSubmit={saveSettings} className="max-w-3xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <form noValidate onSubmit={saveSettings} className="grid max-w-6xl min-w-0 gap-x-8 gap-y-6 xl:grid-cols-[minmax(0,1fr)_12rem] [&_[id^=settings-section-]]:scroll-mt-32 xl:[&_[id^=settings-section-]]:scroll-mt-20">
+      <div className="flex flex-wrap items-center justify-between gap-3 xl:col-span-2">
         <h1 className="text-2xl font-bold">{adminT.siteSettings[locale]}</h1>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" onClick={preview} disabled={busy || loadError}><Eye />{locale === "zh" ? "预览草稿" : "Preview draft"}</Button>
@@ -203,16 +205,18 @@ export default function AdminSettingsPage() {
           {!mockMode && <Button type="button" onClick={publish} disabled={busy || loadError}><Send />{publishing ? (locale === "zh" ? "发布中" : "Publishing") : (locale === "zh" ? "发布整版设置" : "Publish complete settings")}</Button>}
         </div>
       </div>
-      <div className="space-y-2 border-y py-4 text-sm text-muted-foreground">
+      <div className="space-y-2 border-y py-4 text-sm text-muted-foreground xl:col-span-2">
         <p>{currentRelease ? `${locale === "zh" ? "当前公开版本" : "Current public release"}: v${currentRelease.version} · ${new Date(currentRelease.published_at).toLocaleString(locale === "zh" ? "zh-CN" : "en-US")}` : (locale === "zh" ? "尚未发布网站设置" : "No settings release yet")}</p>
         <Badge variant="outline">{unsaved ? (locale === "zh" ? "有未保存修改" : "Unsaved changes") : pending ? (locale === "zh" ? "草稿待发布" : "Draft pending publication") : (locale === "zh" ? "与公开版本一致" : "Matches public release")}</Badge>
         {uploads > 0 && <p role="status">{locale === "zh" ? "素材上传中" : "Uploading media"}</p>}
         {issues.length > 0 && <div role="alert" className="space-y-1 border-l-2 border-red-500 pl-3">{issues.map(issue => <button key={issue.path} type="button" className="block max-w-full break-words text-left text-red-700 underline underline-offset-4 dark:text-red-400" onClick={() => locateIssue(issue.path)}>{issue.label[locale]}: {issue.message[locale]}</button>)}</div>}
         {publishError && <p role="alert" className="text-red-700 dark:text-red-400">{publishError}</p>}
       </div>
+      {!loadError && <SettingsDirectory locale={locale} hasContent={!!siteContent} hasHistory={data.releases.length > 0} />}
+      <div className="min-w-0 max-w-3xl space-y-6 xl:col-start-1 xl:row-start-3">
       {loadError ? <div className="flex flex-wrap items-center gap-3 text-muted-foreground"><p>{locale === "zh" ? "设置加载失败" : "Unable to load settings"}</p><Button type="button" variant="outline" onClick={loadSettings}>{locale === "zh" ? "重试" : "Retry"}</Button></div> : <>
-        <section className="space-y-5"><h2 className="text-lg font-semibold">{adminT.conferenceInfo[locale]}</h2><div className="grid gap-5 sm:grid-cols-2">{fields.map(({ key, label, type, placeholder }) => <div key={key} className="space-y-2"><Label htmlFor={`setting-${key}`}>{label}</Label><Input data-setting-path={key} aria-invalid={issues.some(issue => issue.path === key)} id={`setting-${key}`} type={type || "text"} value={settings[key] || ""} placeholder={placeholder} disabled={busy} onChange={(event) => setSettings((current) => ({ ...current, [key]: event.target.value }))} /></div>)}</div></section>
-        <fieldset disabled={busy} className="min-w-0 space-y-4 border-t pt-6">
+        <section className="space-y-5"><h2 id="settings-section-conference" tabIndex={-1} className="text-lg font-semibold">{adminT.conferenceInfo[locale]}</h2><div className="grid gap-5 sm:grid-cols-2">{fields.map(({ key, label, type, placeholder }) => <div key={key} className="space-y-2"><Label htmlFor={`setting-${key}`}>{label}</Label><Input data-setting-path={key} aria-invalid={issues.some(issue => issue.path === key)} id={`setting-${key}`} type={type || "text"} value={settings[key] || ""} placeholder={placeholder} disabled={busy} onChange={(event) => setSettings((current) => ({ ...current, [key]: event.target.value }))} /></div>)}</div></section>
+        <fieldset id="settings-section-registration" tabIndex={-1} disabled={busy} className="min-w-0 space-y-4 border-t pt-6">
           <legend className="float-left mb-3 w-full text-lg font-semibold">{locale === "zh" ? "报名方式" : "Registration methods"}</legend>
           <div className="flex clear-both flex-wrap gap-x-6 gap-y-3">
             {registrationToggleKeys.map((key, index) => (
@@ -240,9 +244,9 @@ export default function AdminSettingsPage() {
           </div>}
           <p className="text-sm text-muted-foreground">{locale === "zh" ? "两项都选时由访客选择；都不选则隐藏报名入口。" : "Enable both to let visitors choose, or disable both to hide registration."}</p>
         </fieldset>
-        <BadgePrintSettings settings={settings} locale={locale} disabled={busy} onChange={value => setSettings(current => ({ ...current, badge_print: value }))} />
+        <div id="settings-section-badges" tabIndex={-1}><BadgePrintSettings settings={settings} locale={locale} disabled={busy} onChange={value => setSettings(current => ({ ...current, badge_print: value }))} /></div>
         <section className="space-y-5 border-t pt-6">
-          <h2 className="text-lg font-semibold">{locale === "zh" ? "征稿设置" : "Call for proposals"}</h2>
+          <h2 id="settings-section-cfp" tabIndex={-1} className="text-lg font-semibold">{locale === "zh" ? "征稿设置" : "Call for proposals"}</h2>
           <fieldset disabled={busy} className="space-y-5 min-w-0">
             <div data-setting-path="cfp_enabled" className="flex items-center justify-between gap-4"><Label htmlFor="setting-cfp_enabled">{locale === "zh" ? "开放征稿" : "Accepting proposals"}</Label><Switch id="setting-cfp_enabled" checked={settings.cfp_enabled !== "false"} onCheckedChange={checked => setSettings(current => ({ ...current, cfp_enabled: String(checked) }))} /></div>
             <div className="grid gap-5 sm:grid-cols-2">
@@ -253,10 +257,26 @@ export default function AdminSettingsPage() {
             <div className="grid gap-5 sm:grid-cols-2">{cfpFields.map(({ key, label }) => <div key={key} className="space-y-2"><Label htmlFor={`setting-${key}`}>{label}</Label><Textarea data-setting-path={key} aria-invalid={issues.some(issue => issue.path === key)} id={`setting-${key}`} value={settings[key] || ""} rows={4} maxLength={10000} onChange={event => setSettings(current => ({ ...current, [key]: event.target.value }))} /></div>)}</div>
           </fieldset>
         </section>
-        <section className="space-y-5 border-t pt-6"><h2 className="text-lg font-semibold">{adminT.heroSection[locale]}</h2><div className="grid gap-5 sm:grid-cols-2">{heroFields.map(({ key, label }) => <div key={key} className="space-y-2"><Label htmlFor={`setting-${key}`}>{label}</Label><Input data-setting-path={key} aria-invalid={issues.some(issue => issue.path === key)} id={`setting-${key}`} value={settings[key] || ""} disabled={busy} onChange={(event) => setSettings((current) => ({ ...current, [key]: event.target.value }))} /></div>)}</div></section>
+        <section className="space-y-5 border-t pt-6"><h2 id="settings-section-hero" tabIndex={-1} className="text-lg font-semibold">{adminT.heroSection[locale]}</h2><div className="grid gap-5 sm:grid-cols-2">{heroFields.map(({ key, label }) => <div key={key} className="space-y-2"><Label htmlFor={`setting-${key}`}>{label}</Label><Input data-setting-path={key} aria-invalid={issues.some(issue => issue.path === key)} id={`setting-${key}`} value={settings[key] || ""} disabled={busy} onChange={(event) => setSettings((current) => ({ ...current, [key]: event.target.value }))} /></div>)}</div></section>
+        <details id="settings-section-footer" className="border-t pt-6">
+          <summary className="cursor-pointer text-lg font-semibold">{locale === "zh" ? "页脚" : "Footer"}</summary>
+          <fieldset disabled={busy} className="mt-4 grid min-w-0 gap-5 sm:grid-cols-2">
+            {footerCopyFields.flatMap(field => (["en", "zh"] as const).map(language => {
+              const key = footerCopyKey(field.key, language)
+              return <div key={key} className="space-y-2">
+                <Label htmlFor={`setting-${key}`}>{field.label[locale]} ({language === "zh" ? "中文" : "English"})</Label>
+                <Input id={`setting-${key}`} data-setting-path={key} aria-invalid={issues.some(issue => issue.path === key)}
+                  maxLength={footerCopyMaxLength} value={settings[key] ?? ""}
+                  placeholder={footerCopyText({ conference_name: settings.conference_name }, field.key, language)}
+                  onChange={event => setSettings(current => ({ ...current, [key]: event.target.value }))} />
+              </div>
+            }))}
+          </fieldset>
+        </details>
         <MediaUploadContext.Provider value={reportUpload}>{siteContent ? <SiteContentEditor value={siteContent} locale={locale} disabled={busy} onChange={content => setSettings(current => ({ ...current, site_content: JSON.stringify(content) }))} /> : <div data-setting-path="site_content" className="space-y-3 border-t pt-6"><p role="alert">{locale === "zh" ? "页面内容草稿无法解析。其他设置已保留。" : "Page content draft cannot be parsed. Other settings are retained."}</p><Button type="button" variant="outline" disabled={busy} onClick={() => setSettings(current => ({ ...current, site_content: JSON.stringify(parseSiteContent({})) }))}>{locale === "zh" ? "恢复默认页面内容" : "Restore default page content"}</Button></div>}</MediaUploadContext.Provider>
       </>}
-      {data.releases.length > 0 && <fieldset disabled={busy || unsaved}><section className="border-t pt-6"><h2 className="mb-3 text-lg font-semibold">{locale === "zh" ? "发布历史" : "Release history"}</h2><div className="divide-y">{data.releases.map((release) => <div key={release.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><span className="text-sm">v{release.version} · {new Date(release.published_at).toLocaleString(locale === "zh" ? "zh-CN" : "en-US")}{release.is_current && <Badge className="ml-2" variant="outline">{locale === "zh" ? "当前" : "Current"}</Badge>}</span>{!release.is_current && <PublicationActions id={release.id} kind="settings-release" locale={locale} onCompleted={loadSettings} />}</div>)}</div></section></fieldset>}
+      {data.releases.length > 0 && <fieldset disabled={busy || unsaved}><section className="border-t pt-6"><h2 id="settings-section-history" tabIndex={-1} className="mb-3 text-lg font-semibold">{locale === "zh" ? "发布历史" : "Release history"}</h2><div className="divide-y">{data.releases.map((release) => <div key={release.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><span className="text-sm">v{release.version} · {new Date(release.published_at).toLocaleString(locale === "zh" ? "zh-CN" : "en-US")}{release.is_current && <Badge className="ml-2" variant="outline">{locale === "zh" ? "当前" : "Current"}</Badge>}</span>{!release.is_current && <PublicationActions id={release.id} kind="settings-release" locale={locale} onCompleted={loadSettings} />}</div>)}</div></section></fieldset>}
+      </div>
       <UnsavedSettingsGuard active={unsaved || uploads > 0} locale={locale} />
       <SettingsPreview open={previewOpen} onOpenChange={setPreviewOpen} settings={settings} locale={locale} />
     </form>

@@ -15,7 +15,7 @@ export function registrationsToCSV(records: RegistrationRecord[], locale: Locale
     : ["Name", "Email", "Phone", "Company", "Position", "Ticket", "Channel", "Status", "Checked In", "Date"]
   const rows = records.map(record => [
     record.name, record.email, record.phone, record.company, record.position,
-    zh ? record.ticket_types?.name_zh || record.ticket_types?.name : record.ticket_types?.name,
+    record.external_ticket_type || (zh ? record.ticket_types?.name_zh || record.ticket_types?.name : record.ticket_types?.name),
     record.channel_code,
     record.status === "cancelled" ? (zh ? "已取消" : "Cancelled") : (zh ? "已确认" : "Confirmed"),
     record.checked_in ? (zh ? "是" : "Yes") : (zh ? "否" : "No"),

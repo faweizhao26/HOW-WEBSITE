@@ -151,7 +151,7 @@ export default function AdminCheckinPage() {
         <Search className="h-5 w-5 absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" />
         <Input ref={inputRef} value={search} onChange={event => changeSearch(event.target.value)}
           aria-label={locale === "zh" ? "搜索报名" : "Search registrations"}
-          placeholder={locale === "zh" ? "输入姓名 / 邮箱 / 手机号搜索..." : "Search by name / email / phone..."}
+          placeholder={locale === "zh" ? "搜索姓名 / 邮箱 / 手机 / 票号…" : "Search by name / email / phone / ticket…"}
           className="pl-12 pr-12 h-14 text-base sm:text-lg" />
         {search.length > 0 && <button type="button" aria-label={locale === "zh" ? "清空搜索" : "Clear search"}
           onClick={() => { changeSearch(""); inputRef.current?.focus() }}
@@ -172,9 +172,11 @@ export default function AdminCheckinPage() {
                   {reg.checked_in && <Badge className="bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">{locale === "zh" ? "已签到" : "Checked in"}</Badge>}
                   {reg.status === "cancelled" && <Badge variant="outline" className="text-red-700 dark:text-red-300">{locale === "zh" ? "已取消" : "Cancelled"}</Badge>}
                   {reg.ticket_types && <Badge variant="outline" className="text-[10px] max-w-full whitespace-normal break-all">{locale === "zh" && reg.ticket_types.name_zh ? reg.ticket_types.name_zh : reg.ticket_types.name}</Badge>}
+                  {reg.external_event_key && <Badge variant="outline" className="max-w-full whitespace-normal break-all">{reg.external_ticket_type || (locale === "zh" ? "外部导入" : "Imported")}</Badge>}
                 </div>
                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground break-all">
                   <span>{reg.email}</span><span>{reg.phone}</span>{reg.company && <span>{reg.company}</span>}
+                  {reg.external_ticket_id && <span>{locale === "zh" ? "票号：" : "Ticket: "}{reg.external_ticket_id}</span>}
                   {reg.checked_in_at && <span>{locale === "zh" ? "签到时间: " : "At: "}{new Date(reg.checked_in_at).toLocaleTimeString(locale === "zh" ? "zh-CN" : "en-US")}</span>}
                 </div>
               </div>
@@ -197,7 +199,7 @@ export default function AdminCheckinPage() {
           <Users className="h-12 w-12 mx-auto mb-4 opacity-50" /><p className="text-lg">{locale === "zh" ? "未找到匹配的报名信息" : "No matching registrations found"}</p>
         </div>}
         {search.trim().length < 2 && <div className="text-center py-20 text-muted-foreground">
-          <QrCode className="h-12 w-12 mx-auto mb-4 opacity-50" /><p className="text-lg">{locale === "zh" ? "输入姓名、邮箱或手机号开始搜索签到" : "Search by name, email or phone to check in"}</p>
+          <QrCode className="h-12 w-12 mx-auto mb-4 opacity-50" /><p className="text-lg">{locale === "zh" ? "按姓名、邮箱、手机号或票号搜索签到" : "Search by name, email, phone or ticket ID to check in"}</p>
         </div>}
       </div>
     </div>

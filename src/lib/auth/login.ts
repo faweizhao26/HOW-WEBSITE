@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { z } from "zod"
 
-export type AuthErrorCode = "invalid_input" | "invalid_credentials" | "email_not_confirmed" | "rate_limited" | "auth_failed" | "operation_failed" | "privacy_required"
+export type AuthErrorCode = "invalid_input" | "invalid_credentials" | "email_not_confirmed" | "rate_limited" | "auth_failed" | "google_auth_failed" | "operation_failed" | "privacy_required"
 export class LoginError extends Error {
   code: AuthErrorCode
   constructor(code: AuthErrorCode) { super(code); this.name = "LoginError"; this.code = code }

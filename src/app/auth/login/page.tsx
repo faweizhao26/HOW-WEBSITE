@@ -14,6 +14,7 @@ import { LoginError, signInAccount } from "@/lib/auth/login"
 import type { AuthErrorCode } from "@/lib/auth/login"
 import { authErrors } from "@/lib/auth/messages"
 import { safeAuthRedirect } from "@/lib/auth/redirect"
+import { GoogleSignIn } from "@/components/google-sign-in"
 
 export default function LoginPage() {
   const locale = useLocale()
@@ -24,7 +25,8 @@ export default function LoginPage() {
   const pending = useRef(false)
   const searchParams = useSearchParams()
   const redirect = safeAuthRedirect(searchParams.get("redirect"))
-  const errorCode = loginError || (searchParams.get("error") === "auth_failed" ? "auth_failed" : null)
+  const callbackError = searchParams.get("error")
+  const errorCode = loginError || (callbackError === "auth_failed" || callbackError === "google_auth_failed" ? callbackError : null)
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault()
@@ -87,6 +89,7 @@ export default function LoginPage() {
               {loading ? (locale === "zh" ? "登录中..." : "Signing in...") : (locale === "zh" ? "登录" : "Sign In")}
             </Button>
           </form>
+          <GoogleSignIn locale={locale} redirect={redirect} disabled={loading} />
           <p className="text-center text-sm text-zinc-400 mt-4">
             {locale === "zh" ? "还没有账号？" : "Don't have an account?"}{" "}
             <Link href={`/auth/register?redirect=${encodeURIComponent(redirect)}`} className="text-emerald-400 hover:text-emerald-300">

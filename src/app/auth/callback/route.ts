@@ -29,7 +29,7 @@ export async function GET(request: Request) {
   }
 
   const login = new URL(recovery ? "/auth/reset-password" : "/auth/login", origin)
-  login.searchParams.set("error", "auth_failed")
+  login.searchParams.set("error", !recovery && searchParams.get("flow") === "google" ? "google_auth_failed" : "auth_failed")
   login.searchParams.set("redirect", next)
   const response = NextResponse.redirect(login)
   response.headers.set("Cache-Control", "no-store")

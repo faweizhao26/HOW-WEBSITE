@@ -15,6 +15,7 @@ import type { AuthErrorCode } from "@/lib/auth/login"
 import { authErrors } from "@/lib/auth/messages"
 import { safeAuthRedirect } from "@/lib/auth/redirect"
 import { PrivacyConfirmation } from "@/components/privacy-confirmation"
+import { GoogleSignIn } from "@/components/google-sign-in"
 
 export default function RegisterPage() {
   const locale = useLocale()
@@ -113,6 +114,7 @@ export default function RegisterPage() {
               {loading ? (locale === "zh" ? "创建中..." : "Creating account...") : (locale === "zh" ? "创建账号" : "Create Account")}
             </Button>
           </form>
+          <GoogleSignIn locale={locale} redirect={redirect} disabled={loading} />
           <p className="text-center text-sm text-zinc-400 mt-4">
             {locale === "zh" ? "已有账号？" : "Already have an account?"}{" "}
             <Link href={`/auth/login?redirect=${encodeURIComponent(redirect)}`} className="text-emerald-400 hover:text-emerald-300">
