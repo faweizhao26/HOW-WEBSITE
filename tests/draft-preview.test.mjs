@@ -197,6 +197,18 @@ test("shared views render real draft content and draft-specific contacts", () =>
   assert.doesNotMatch(sponsors, /faweizhao26@gmail.com/)
 })
 
+test("attendee guide formats section body in both languages while other page bodies stay plain text", () => {
+  const { SitePageView } = loader()("@/components/content/site-views")
+  const content = parseSiteContent({})
+  const body = { zh: "## 入境条件\n\n- **普通护照**\n- 停留不超过 30 天", en: "## Entry requirements\n\n- **Ordinary passport**" }
+  for (const page of ["attend", "about"]) content.pages[page].sections[0].body = body
+  const render = (page, locale) => renderToStaticMarkup(createElement(SitePageView, { page, locale, content, settings: defaultSiteSettings }))
+  assert.match(render("attend", "zh"), /<h3[^>]*>入境条件<\/h3>/)
+  assert.match(render("attend", "zh"), /<li><strong[^>]*>普通护照<\/strong><\/li>/)
+  assert.match(render("attend", "en"), /<h3[^>]*>Entry requirements<\/h3>/)
+  assert.match(render("about", "zh"), /## 入境条件/)
+})
+
 test("preview message guard requires parent, same origin, exact type and valid settings", () => {
   const { readSettingsPreviewMessage } = loader()("@/components/admin/settings-preview-frame")
   const parent = {}, origin = "https://how.example"

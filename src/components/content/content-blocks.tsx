@@ -6,6 +6,7 @@ import { contentText, pastConferenceHref } from "@/lib/content/site-content"
 import type { ContentBlock, SiteContent } from "@/lib/content/site-content"
 import { isPastConferenceEntry, pastConferencesId, visiblePastConferenceEntries } from "@/lib/content/past-conferences"
 import { resolveRegistrationLink } from "@/lib/registration/settings"
+import { ContentMarkdown } from "./content-markdown"
 
 type Locale = "en" | "zh"
 
@@ -17,11 +18,12 @@ export function ContentLink({ href, children, sameTab = false }: { href: string;
   return <a href={href} target={sameTab ? undefined : "_blank"} rel="noopener noreferrer" className={className}><span className="min-w-0 [overflow-wrap:anywhere]">{children}</span><ExternalLink className="size-4 shrink-0" aria-hidden="true" /></a>
 }
 
-export function ContentBlocks({ blocks, locale, className = "", pastConferences = false, registrationHref }: {
+export function ContentBlocks({ blocks, locale, className = "", pastConferences = false, markdownBody = false, registrationHref }: {
   blocks: ContentBlock[]
   locale: Locale
   className?: string
   pastConferences?: boolean
+  markdownBody?: boolean
   registrationHref?: string | null
 }) {
   const pastEntries = pastConferences ? visiblePastConferenceEntries(blocks) : []
@@ -36,7 +38,9 @@ export function ContentBlocks({ blocks, locale, className = "", pastConferences 
         return (
           <section key={block.id} data-content-block={block.id} className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
             {title && <h2 className="whitespace-pre-line text-2xl font-semibold text-zinc-950 dark:text-white">{title}</h2>}
-            {body && <p className="whitespace-pre-line leading-relaxed text-zinc-600 dark:text-zinc-400">{body}</p>}
+            {body && (markdownBody
+              ? <ContentMarkdown text={body} nested className="leading-relaxed text-zinc-600 dark:text-zinc-400" />
+              : <p className="whitespace-pre-line leading-relaxed text-zinc-600 dark:text-zinc-400">{body}</p>)}
             {items.length > 0 && (
               <ul className="list-disc space-y-2 pl-6 text-zinc-700 dark:text-zinc-300">
                 {items.map((item, index) => <li key={index} className="whitespace-pre-line leading-relaxed">{item}</li>)}
@@ -72,7 +76,7 @@ export function ContentContact({ email, locale, sponsor = false }: { email: stri
   )
 }
 
-export function ContentPage({ page, locale, children, pastConferences, registrationHref }: { page: SiteContent["pages"]["about"]; locale: Locale; children?: ReactNode; pastConferences?: boolean; registrationHref?: string | null }) {
+export function ContentPage({ page, locale, children, pastConferences, markdownBody, registrationHref }: { page: SiteContent["pages"]["about"]; locale: Locale; children?: ReactNode; pastConferences?: boolean; markdownBody?: boolean; registrationHref?: string | null }) {
   const intro = contentText(page.intro, locale)
   const subtitle = contentText(page.subtitle, locale)
   return (
@@ -82,7 +86,7 @@ export function ContentPage({ page, locale, children, pastConferences, registrat
         {subtitle && <p className="whitespace-pre-line text-zinc-600 dark:text-zinc-400">{subtitle}</p>}
         {intro && <p className="whitespace-pre-line text-lg leading-relaxed text-zinc-700 dark:text-zinc-300">{intro}</p>}
       </header>
-      <ContentBlocks blocks={page.sections} locale={locale} pastConferences={pastConferences} registrationHref={registrationHref} />
+      <ContentBlocks blocks={page.sections} locale={locale} pastConferences={pastConferences} markdownBody={markdownBody} registrationHref={registrationHref} />
       {children && <div className="mt-8">{children}</div>}
     </div>
   )

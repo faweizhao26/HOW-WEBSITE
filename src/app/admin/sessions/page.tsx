@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { ownedProposalPhoto, type ProposalDetails } from "@/lib/cfp/service"
+import { ownedProposalPhoto } from "@/lib/cfp/service"
 import { isProposalDecision, notificationCsv, topicLabels, topicTypes } from "@/lib/notifications"
 import type { ProposalDecision, ProposalReviewStatus } from "@/lib/db/schema"
 
@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { toast } from "sonner"
@@ -26,16 +27,7 @@ import { unpublishSession } from "@/app/admin/actions/publication"
 import { PublicationActions } from "@/components/admin/publication-actions"
 import { PublicationBadge } from "@/components/admin/publication-badge"
 import { uploadSessionMedia } from "@/lib/admin/session-media"
-
-type SessionWithProfile = {
-  id: string; user_id: string | null; title: string; title_zh: string | null; abstract: string; abstract_zh: string | null
-  duration: number; type: string; status: ProposalReviewStatus; admin_feedback: string | null; slides_url: string | null
-  video_url: string | null; created_at: string; updated_at?: string
-  speaker_id?: string | null; publication_status?: "draft" | "published"; published_at?: string | null
-  profiles?: { full_name: string; company: string | null }
-  proposal_details?: ProposalDetails | null
-  guest_email?: string | null
-}
+import { loadAdminProposals, proposalsToCSV, type AdminProposal } from "@/lib/admin/proposals"
 
 type PublishedSpeakerOption = {
   id: string
@@ -49,7 +41,7 @@ const mockPublishedSpeakers: PublishedSpeakerOption[] = [
   { id: "mock-speaker-2", name: "Zhou Fei", name_zh: "周飞", publication_status: "published" },
 ]
 
-const mockSessions: SessionWithProfile[] = [
+const mockSessions: AdminProposal[] = [
   { id: "ms1", user_id: "u1", title: "High-Performance JSON Queries in PostgreSQL 18", title_zh: "PostgreSQL 18 高性能 JSON 查询", abstract: "Exploring the new JSON optimizations in PostgreSQL 18, including parallel index scans and improved JSONPath performance.", abstract_zh: "探索 PostgreSQL 18 中新的 JSON 优化，包括并行索引扫描和改进的 JSONPath 性能。", duration: 45, type: "talk", status: "pending", admin_feedback: null, slides_url: null, video_url: null, created_at: "2027-01-15", profiles: { full_name: "Li Wei", company: "Independent" } },
   { id: "ms2", user_id: "u2", title: "Building a Real-Time Analytics Platform with PostgreSQL + ClickHouse", title_zh: "用 PostgreSQL + ClickHouse 构建实时分析平台", abstract: "How we combined PostgreSQL for OLTP with ClickHouse for OLAP using logical replication.", abstract_zh: "如何使用逻辑复制将 PostgreSQL (OLTP) 与 ClickHouse (OLAP) 结合。", duration: 30, type: "talk", status: "pending", admin_feedback: null, slides_url: null, video_url: null, created_at: "2027-01-18", profiles: { full_name: "Wang Fang", company: "Kuaishou" } },
   { id: "ms3", user_id: "u3", title: "PostgreSQL Security Best Practices for Financial Services", title_zh: "金融行业 PostgreSQL 安全最佳实践", abstract: "A comprehensive guide to PostgreSQL security in regulated industries.", abstract_zh: "受监管行业中 PostgreSQL 安全的全面指南。", duration: 45, type: "talk", status: "pending", admin_feedback: null, slides_url: null, video_url: null, created_at: "2027-01-20", profiles: { full_name: "Zhang Qiang", company: "Ping An Technology" } },
@@ -73,19 +65,27 @@ function statusBadge(status: string, locale: "en" | "zh") {
 
 async function fetchSessionData() {
   const supabase = createClient()
-  const [proposals, speakers] = await Promise.all([
-    supabase.from("sessions").select("*, profiles!sessions_user_id_fkey(full_name, company)").order("created_at", { ascending: false }),
+  const [sessions, speakers] = await Promise.all([
+    loadAdminProposals(supabase),
     supabase.from("published_speakers").select("id, name, name_zh").order("sort_order"),
   ])
-  if (proposals.error) throw proposals.error
   if (speakers.error) throw speakers.error
-  return { sessions: (proposals.data as unknown as SessionWithProfile[]) || [], speakers: (speakers.data as PublishedSpeakerOption[]) || [] }
+  return { sessions, speakers: (speakers.data as PublishedSpeakerOption[]) || [] }
+}
+
+function downloadCsv(csv: string, filename: string) {
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }))
+  const anchor = document.createElement("a")
+  anchor.href = url
+  anchor.download = filename
+  anchor.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 export default function AdminSessionsPage() {
   const mock = isMockMode()
   const locale = useLocale()
-  const [sessions, setSessions] = useState<SessionWithProfile[]>(() => mock ? mockSessions.map((session) => ({ ...session, speaker_id: session.status === "approved" ? "mock-speaker-1" : null, publication_status: "draft", published_at: null })) : [])
+  const [sessions, setSessions] = useState<AdminProposal[]>(() => mock ? mockSessions.map((session) => ({ ...session, speaker_id: session.status === "approved" ? "mock-speaker-1" : null, publication_status: "draft", published_at: null })) : [])
   const [publishedSpeakers, setPublishedSpeakers] = useState<PublishedSpeakerOption[]>(() => mock ? mockPublishedSpeakers : [])
   const [loading, setLoading] = useState(!mock)
   const [loadError, setLoadError] = useState(false)
@@ -207,12 +207,13 @@ export default function AdminSessionsPage() {
       proposal_type: topicTypes.find(type => type === session.type) ?? null,
       proposal_duration: session.duration,
     })), "result", locale === "zh")
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }))
-    const anchor = document.createElement("a")
-    anchor.href = url
-    anchor.download = `how-guest-proposals-${filter}.csv`
-    anchor.click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    downloadCsv(csv, `how-guest-proposals-${filter}.csv`)
+  }
+
+  function exportProposals(scope: "all" | "filtered") {
+    const rows = scope === "all" ? sessions : filtered
+    if (loading || loadError || reviewBusy || !rows.length) return
+    downloadCsv(proposalsToCSV(rows, locale), `how-2027-proposals-${scope}.csv`)
   }
 
   return (
@@ -240,6 +241,15 @@ export default function AdminSessionsPage() {
             <SelectItem value="rejected">{cfpT.rejected[locale]}</SelectItem>
           </SelectContent>
         </Select>
+        <DropdownMenu>
+          <DropdownMenuTrigger disabled={loading || loadError || reviewBusy || !sessions.length} render={<Button size="sm" variant="outline" />}>
+            <Download />{locale === "zh" ? "导出议题 CSV" : "Export proposals CSV"}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-auto min-w-56">
+            <DropdownMenuItem onClick={() => exportProposals("all")}>{locale === "zh" ? "全部议题" : "All proposals"} ({sessions.length})</DropdownMenuItem>
+            <DropdownMenuItem disabled={!filtered.length} onClick={() => exportProposals("filtered")}>{locale === "zh" ? "当前筛选结果" : "Current filtered results"} ({filtered.length})</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         {isProposalDecision(filter) && <Button size="sm" variant="outline"
           render={<Link href={`/admin/notifications?audience=${filter}&mode=result&query=${encodeURIComponent(search.trim())}`} />} nativeButton={false}>
           {locale === "zh" ? "通知 / 导出账号投稿" : "Notify or export account proposals"}

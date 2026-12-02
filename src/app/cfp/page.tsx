@@ -24,10 +24,29 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toast } from "sonner"
-import { Plus, ChevronRight, RotateCw, AlertCircle } from "lucide-react"
+import { Plus, ChevronRight, RotateCw, AlertCircle, CircleCheck, Copy, ArrowDown } from "lucide-react"
 
 const emptySpeaker = { full_name:"", company:"", position:"", bio:"" }
 const selectClass = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+const receiptKey = "how.cfp.receipt.v1"
+const submissionPanelId = "cfp-submission"
+type Receipt = { id: string; title?: string }
+type GuestAttempt = { fingerprint: string; values: ReturnType<typeof parseGuestProposalInput> }
+
+function readReceipt(owner: string | null): Receipt | null {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(receiptKey) || "null")
+    return saved?.owner === owner && typeof saved?.id === "string" && /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(saved.id)
+      ? { id: saved.id } : null
+  } catch { return null }
+}
+
+function writeReceipt(id: string | null, owner: string | null = null) {
+  try {
+    if (id) sessionStorage.setItem(receiptKey, JSON.stringify({ id, owner }))
+    else sessionStorage.removeItem(receiptKey)
+  } catch { /* The current page still works when session storage is unavailable. */ }
+}
 
 function statusBadge(status: string, locale: "en" | "zh") {
   switch (status) {
@@ -57,10 +76,12 @@ export default function CFPPage() {
   const [tab, setTab] = useState("new")
   const pending = useRef(false)
   const attempt = useRef<{ fingerprint: string; id: string; values: ReturnType<typeof parseProposalInput> } | null>(null)
-  const guestAttempt = useRef<{ fingerprint: string; id: string } | null>(null)
+  const guestAttempt = useRef<GuestAttempt | null>(null)
   const [guestEmail, setGuestEmail] = useState("")
   const [guestConsent, setGuestConsent] = useState(false)
-  const [guestReference, setGuestReference] = useState<string | null>(null)
+  const [receipt, setReceipt] = useState<Receipt | null>(null)
+  const completed = useRef(false)
+  const receiptHeading = useRef<HTMLHeadingElement>(null)
   const draftOwner = useRef<string | null | undefined>(undefined)
   const identity = useRef<{ userId: string | null | undefined; version: number }>({ userId: undefined, version: 0 })
   const user = data?.user
@@ -84,6 +105,14 @@ export default function CFPPage() {
   const profilePhoto = data?.speaker?.avatar_url
   const mayUseAvatar = profilePhoto && user && ownedProposalPhoto(profilePhoto,user.id)
   const zh = locale === "zh"
+  const needsRecovery = submitError === "operation_failed" && hasAttempt
+  const submitErrorMessage = needsRecovery
+    ? (zh ? "暂时无法确认组委会是否收到提案。请点击「确认上次提交结果」，无需重新填写。"
+      : "We could not confirm that your proposal was received. Use “Check last submission” without filling out the form again.")
+    : !user && submitError === "request_conflict"
+      ? (zh ? "本次请求和已收到的提案不一致，请联系组委会核对。"
+        : "This request does not match the proposal received. Contact the organizers to check it.")
+      : submitError ? cfpErrors[submitError][locale] : null
 
   useEffect(() => {
     let active = true
@@ -105,6 +134,12 @@ export default function CFPPage() {
           })
         }
         draftOwner.current = result.user?.id || null
+        const saved = readReceipt(draftOwner.current)
+        if (saved && !completed.current) {
+          completed.current = true
+          setReceipt(saved)
+          if (result.user) setTab("submissions")
+        }
         setData(result)
         setLoadError(false)
       } catch { if (active && version === identity.current.version) setLoadError(true) }
@@ -124,7 +159,8 @@ export default function CFPPage() {
       draftOwner.current = undefined
       attempt.current = null
       guestAttempt.current = null
-      setGuestEmail(""); setGuestConsent(false); setGuestReference(null)
+      setGuestEmail(""); setGuestConsent(false); setReceipt(null); writeReceipt(null)
+      completed.current = false
       setHasAttempt(false)
       setData(null)
       setAccountChanged(true)
@@ -138,6 +174,32 @@ export default function CFPPage() {
     })
     return stop
   }, [locale])
+
+  useEffect(() => {
+    if (receipt) receiptHeading.current?.focus()
+  }, [receipt])
+
+  function confirmReceipt(id: string, proposalTitle: string, owner: string | null) {
+    completed.current = true
+    setReceipt({ id, title: proposalTitle })
+    writeReceipt(id, owner)
+  }
+
+  function startAnotherProposal() {
+    completed.current = false
+    setReceipt(null)
+    writeReceipt(null)
+    setGuestConsent(false)
+    setTab("new")
+  }
+
+  function goToSubmission() {
+    if (pending.current || completed.current) return
+    setTab("new")
+    const panel = document.getElementById(submissionPanelId)
+    panel?.focus({ preventScroll: true })
+    panel?.scrollIntoView({ block: "start" })
+  }
 
   function retryLoad() {
     setLoading(true)
@@ -160,15 +222,16 @@ export default function CFPPage() {
 
   function handleSubmit(e: React.SyntheticEvent, recover = false) {
     e.preventDefault()
-    if (pending.current || uploading) return
+    if (pending.current || completed.current || uploading || (!recover && needsRecovery)) return
     setSubmitError(null)
     const savedAttempt = recover ? attempt.current : null
-    if (recover && !savedAttempt) return
-    if (policyState !== "open" && !savedAttempt) { setSubmitError("cfp_closed"); return }
+    const savedGuestAttempt = recover ? guestAttempt.current : null
+    if (recover && !(user ? savedAttempt : savedGuestAttempt)) return
+    if (policyState !== "open" && !recover) { setSubmitError("cfp_closed"); return }
     const fields = { title, abstract, duration:Number(selectedDuration), type:selectedType,
       proposalDetails:{ language,...speaker,outline,photo_url:photoUrl } }
     if (!user) {
-      submitAsGuest({ ...fields, proposalDetails: { ...fields.proposalDetails, photo_url: null } })
+      submitAsGuest({ ...fields, proposalDetails: { ...fields.proposalDetails, photo_url: null } }, savedGuestAttempt)
       return
     }
     const fingerprint = savedAttempt?.fingerprint ?? JSON.stringify(fields)
@@ -194,7 +257,7 @@ export default function CFPPage() {
         setData(previous => previous ? { ...previous, sessions: [result.data, ...previous.sessions.filter(session => session.id !== result.data.id)] } : previous)
         attempt.current = null
         setHasAttempt(false)
-        toast.success(cfp.success[locale])
+        confirmReceipt(result.data.id, result.data.title, owner)
         if (!preserveDraft) {
           setTitle("")
           setAbstract("")
@@ -208,26 +271,30 @@ export default function CFPPage() {
     })
   }
 
-  function submitAsGuest(fields: Omit<ReturnType<typeof parseGuestProposalInput>, "requestId" | "email" | "privacyAccepted">) {
+  function submitAsGuest(fields: Omit<GuestAttempt["values"], "requestId" | "email" | "privacyAccepted">, saved: GuestAttempt | null) {
     const input = { ...fields, email: guestEmail.trim(), privacyAccepted: guestConsent }
-    const fingerprint = JSON.stringify(input)
-    const id = guestAttempt.current?.fingerprint === fingerprint ? guestAttempt.current.id : crypto.randomUUID()
+    const currentFingerprint = JSON.stringify(input)
+    const fingerprint = saved?.fingerprint ?? currentFingerprint
+    const prior = saved ?? (guestAttempt.current?.fingerprint === fingerprint ? guestAttempt.current : null)
     let values
-    try { values = parseGuestProposalInput({ ...input, requestId: id }) }
+    try { values = prior?.values ?? parseGuestProposalInput({ ...input, requestId: crypto.randomUUID() }) }
     catch { setSubmitError("invalid_input"); return }
-    guestAttempt.current = { fingerprint, id }
+    guestAttempt.current = { fingerprint, values }
+    setHasAttempt(true)
     const version = identity.current.version
     pending.current = true
     setSubmitting(true)
-    setGuestReference(null)
     startTransition(async () => {
       try {
         const result = await submitGuestCFP(values)
         if (identity.current.version !== version || draftOwner.current !== null) return
         if (!result.success) { setSubmitError(result.code); return }
         guestAttempt.current = null
-        setGuestReference(result.id)
-        setTitle(""); setAbstract(""); setOutline("")
+        setHasAttempt(false)
+        confirmReceipt(result.id, values.title, null)
+        if (fingerprint === currentFingerprint) {
+          setTitle(""); setAbstract(""); setOutline(""); setDuration("30"); setSessionType("talk")
+        }
       } catch { if (identity.current.version === version) setSubmitError("operation_failed") }
       finally { if (identity.current.version === version) { pending.current = false; setSubmitting(false) } }
     })
@@ -247,12 +314,35 @@ export default function CFPPage() {
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-      <h1 className="text-4xl font-bold mb-8">{cfp.title[locale]}</h1>
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-4xl font-bold">{cfp.title[locale]}</h1>
+        {policyState === "open" && !receipt && <Button type="button" className="min-h-11" aria-controls={submissionPanelId} disabled={submitting} onClick={goToSubmission}>
+          {zh ? "跳到投稿表单" : "Go to submission form"}<ArrowDown aria-hidden="true" />
+        </Button>}
+      </div>
+      {receipt && <section aria-labelledby="cfp-receipt-title" className="mb-8 space-y-4 rounded-lg border border-emerald-300 bg-emerald-50 p-5 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-50 sm:p-6">
+        <div role="status" className="space-y-2">
+          <h2 id="cfp-receipt-title" ref={receiptHeading} tabIndex={-1} className="flex scroll-mt-24 items-center gap-2 text-xl font-semibold">
+            <CircleCheck className="size-6 shrink-0 text-emerald-700 dark:text-emerald-300" aria-hidden="true" />
+            {zh ? "提案提交成功" : "Proposal submitted successfully"}
+          </h2>
+          {receipt.title && <p className="break-words font-medium">{receipt.title}</p>}
+          <p className="text-sm">{zh ? "大会组委会已收到你的提案，无需重复提交。" : "The organizers have received your proposal. No need to submit it again."}</p>
+          <p className="break-all text-sm">{zh ? "提案编号：" : "Proposal reference: "}<code>{receipt.id}</code></p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" onClick={async () => {
+            try { await navigator.clipboard.writeText(receipt.id); toast.success(zh ? "已复制提案编号" : "Reference copied") }
+            catch { toast.error(zh ? "无法自动复制，请手动选中编号复制。" : "Could not copy automatically. Select the reference and copy it manually.") }
+          }}><Copy />{zh ? "复制编号" : "Copy reference"}</Button>
+          {policyState === "open" && <Button type="button" variant="outline" onClick={startAnotherProposal}><Plus />{zh ? "提交另一篇" : "Submit another proposal"}</Button>}
+        </div>
+      </section>}
       {policy && <CFPPolicySummary policy={policy} locale={locale} />}
 
-      <Tabs value={tab} onValueChange={value => { if (!pending.current) setTab(value) }}>
+      {(!receipt || user) && <Tabs id={submissionPanelId} tabIndex={-1} className="scroll-mt-24 focus:outline-none" value={tab} onValueChange={value => { if (!pending.current) setTab(value) }}>
         <TabsList className="bg-zinc-900 border border-zinc-800 mb-8">
-          <TabsTrigger value="new" disabled={submitting}>
+          <TabsTrigger value="new" disabled={submitting || !!receipt}>
             <Plus className="h-4 w-4 mr-1" />
             {cfp.submitTitle[locale]}
           </TabsTrigger>
@@ -265,11 +355,11 @@ export default function CFPPage() {
         </TabsList>
 
         <TabsContent value="new">
-          {policyState !== "open" ? <div className="space-y-4 border-y py-8">
+          {receipt ? null : policyState !== "open" ? <div className="space-y-4 border-y py-8">
             <p role="status" className="text-muted-foreground">{user
               ? (zh ? "当前不接受新提案，已提交提案仍可在“我的提案”查看。" : "New proposals are not being accepted. Existing proposals remain available in My Proposals.")
               : (zh ? "当前不接受新提案。" : "New proposals are not being accepted.")}</p>
-            {submitError && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{cfpErrors[submitError][locale]}</p>}
+            {submitErrorMessage && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{submitErrorMessage}</p>}
             <div className="flex flex-wrap gap-3">
               {hasAttempt && <Button type="button" variant="outline" disabled={submitting} onClick={event => handleSubmit(event, true)}><RotateCw />{locale === "zh" ? "确认上次提交结果" : "Check last submission"}</Button>}
               <Button type="button" variant="outline" onClick={retryLoad} disabled={submitting}><RotateCw />{locale === "zh" ? "更新征稿信息" : "Refresh CFP information"}</Button>
@@ -278,10 +368,6 @@ export default function CFPPage() {
           <Card>
             <CardHeader><CardTitle>{cfp.submitTitle[locale]}</CardTitle></CardHeader>
             <CardContent>
-              {guestReference && <div role="status" className="mb-5 space-y-1 rounded-md border p-4">
-                <p className="font-semibold">{zh ? "提案已提交" : "Proposal submitted"}</p>
-                <p className="text-sm text-muted-foreground">{zh ? "提案编号：" : "Proposal reference: "}<code className="break-all">{guestReference}</code></p>
-              </div>}
               <form onSubmit={event => handleSubmit(event)} className="space-y-5" aria-busy={submitting || uploading}>
                 <fieldset disabled={submitting || uploading} className="space-y-5 min-w-0">
                   <div className="grid gap-4 sm:grid-cols-3">
@@ -355,12 +441,10 @@ export default function CFPPage() {
                   </div>
                   {!user && <PrivacyConfirmation id="cfp-guest-privacy" locale={locale} checked={guestConsent} disabled={submitting} onChange={setGuestConsent} />}
                 </fieldset>
-                {submitError && <div role="alert" className="flex gap-2 text-sm text-red-700 dark:text-red-300"><AlertCircle className="h-4 w-4 shrink-0 mt-0.5" /><p>{!user && submitError === "request_conflict"
-                  ? (zh ? "本次请求和已收到的提案不一致，请联系组委会核对。" : "This request does not match the proposal received. Contact the organizers to check it.")
-                  : cfpErrors[submitError][locale]}</p></div>}
+                {submitErrorMessage && <div role="alert" className="flex gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"><AlertCircle className="h-4 w-4 shrink-0 mt-0.5" /><p>{submitErrorMessage}</p></div>}
                 {submitError && hasAttempt && <Button type="button" variant="outline" disabled={submitting} onClick={event => handleSubmit(event, true)}><RotateCw />{locale === "zh" ? "确认上次提交结果" : "Check last submission"}</Button>}
-                {(submitError === "cfp_options_changed" || submitError === "cfp_closed" || submitError === "operation_failed") && <Button type="button" variant="outline" onClick={retryLoad} disabled={submitting}><RotateCw />{locale === "zh" ? "更新征稿信息" : "Refresh CFP information"}</Button>}
-                <Button type="submit" className="bg-emerald-600 hover:bg-emerald-500 w-full" disabled={submitting || uploading || (!user && !guestConsent)}>
+                {(submitError === "cfp_options_changed" || submitError === "cfp_closed" || (submitError === "operation_failed" && !needsRecovery)) && <Button type="button" variant="outline" onClick={retryLoad} disabled={submitting}><RotateCw />{locale === "zh" ? "更新征稿信息" : "Refresh CFP information"}</Button>}
+                <Button type="submit" className="bg-emerald-600 hover:bg-emerald-500 w-full" disabled={submitting || uploading || needsRecovery || (!user && !guestConsent)}>
                   {submitting ? cfp.submitting[locale] : cfp.submit[locale]}
                 </Button>
               </form>
@@ -409,7 +493,7 @@ export default function CFPPage() {
             </div>
           )}
         </TabsContent>
-      </Tabs>
+      </Tabs>}
     </div>
   )
 }
