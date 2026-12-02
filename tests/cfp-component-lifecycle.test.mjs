@@ -51,7 +51,7 @@ function mount() {
     state: () => ({ data: states[0].value, loading: states[1].value, changed: states[3].value }),
     event: (type, id) => listener(type, id === null ? null : { user: { id } }),
     resolve: id => resolveLoad({ user: id === null ? null : { id }, sessions: [] }),
-    unmount: () => cleanups.forEach(cleanup => cleanup()),
+    unmount: () => cleanups.forEach(cleanup => cleanup?.()),
   }
 }
 

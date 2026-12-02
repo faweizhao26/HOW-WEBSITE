@@ -1,0 +1,57 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { parse } from "csv-parse/sync"
+import { createClient } from "@supabase/supabase-js"
+import { loadAdminProposals, proposalsToCSV } from "../src/lib/admin/proposals.ts"
+
+const guest = {
+  id: "p1", user_id: null, title: '="Demo, CFP"', title_zh: null,
+  abstract: "第一行\n第二行", abstract_zh: null, duration: 5, type: "lightning",
+  status: "pending", admin_feedback: null, created_at: "2026-12-01T16:00:00Z",
+  guest_email: "guest@example.test",
+  proposal_details: { language: "zh", full_name: "测试讲者", company: "团队", position: "开发",
+    bio: '+unsafe', outline: '一，二，三', photo_url: null },
+}
+const member = {
+  ...guest, id: "p2", user_id: "signed-in", title: "Member proposal", type: "talk", duration: 30,
+  status: "waitlisted", admin_feedback: "Review feedback", guest_email: null, proposal_details: null,
+  profiles: { full_name: "Member", company: "Community" },
+}
+
+test("the full CSV includes complete pending and reviewed proposals even when an email is absent", () => {
+  const csv = proposalsToCSV([guest, member], "zh")
+  assert.equal(csv[0], "\uFEFF")
+  const rows = parse(csv, { columns: true, bom: true })
+  assert.equal(rows.length, 2)
+  assert.equal(rows[0]["标题"], `'${guest.title}`)
+  assert.equal(rows[0]["议题简介"], guest.abstract)
+  assert.equal(rows[0]["议题大纲"], guest.proposal_details.outline)
+  assert.equal(rows[0]["讲者简介"], "'+unsafe")
+  assert.equal(rows[0]["访客联系邮箱"], "guest@example.test")
+  assert.equal(rows[0]["审核状态"], "待审核")
+  assert.equal(rows[1]["讲者姓名"], "Member")
+  assert.equal(rows[1]["访客联系邮箱"], "")
+  assert.equal(rows[1]["审核备注"], "Review feedback")
+})
+
+test("admin proposal reads follow a stable cursor past the row limit", async () => {
+  const first = Array.from({ length: 1000 }, (_, i) => ({
+    ...guest, id: String(i).padStart(4, "0"), created_at: "2026-12-01T16:00:00.123456+00:00",
+  }))
+  const last = { ...first[0], id: "1000" }
+  let calls = 0
+  const client = createClient("https://db.example.test", "test-key", {
+    auth: { autoRefreshToken: false, persistSession: false },
+    global: { fetch: async input => {
+      const { searchParams } = new URL(input)
+      assert.equal(searchParams.get("limit"), "1000")
+      assert.equal(searchParams.get("order"), "created_at.desc,id.asc")
+      if (calls === 1) assert.ok(searchParams.get("or")?.includes("id.gt.0999"))
+      if (calls === 2) assert.ok(searchParams.get("or")?.includes("id.gt.1000"))
+      return Response.json([first, [last], []][calls++])
+    } },
+  })
+  const rows = await loadAdminProposals(client)
+  assert.equal(rows.length, 1001)
+  assert.equal(rows.at(-1).id, "1000")
+})

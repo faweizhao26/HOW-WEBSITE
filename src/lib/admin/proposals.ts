@@ -1,0 +1,70 @@
+import type { SupabaseClient } from "@supabase/supabase-js"
+import type { ProposalDetails } from "../cfp/service.ts"
+import type { ProposalReviewStatus } from "../db/schema.ts"
+import { cfp, type Locale } from "../i18n/translations.ts"
+import { topicLabels, topicTypes } from "../notifications.ts"
+
+export type AdminProposal = {
+  id: string; user_id: string | null; title: string; title_zh: string | null; abstract: string; abstract_zh: string | null
+  duration: number; type: string; status: ProposalReviewStatus; admin_feedback: string | null; slides_url: string | null
+  video_url: string | null; created_at: string; updated_at?: string
+  speaker_id?: string | null; publication_status?: "draft" | "published"; published_at?: string | null
+  profiles?: { full_name: string; company: string | null } | null
+  proposal_details?: ProposalDetails | null
+  guest_email?: string | null
+}
+
+export async function loadAdminProposals(client: Pick<SupabaseClient, "from">): Promise<AdminProposal[]> {
+  const rows: AdminProposal[] = []
+  const seen = new Set<string>()
+  let boundary: string | undefined
+  let cursor: Pick<AdminProposal, "created_at" | "id"> | undefined
+  while (true) {
+    let query = client.from("sessions")
+      .select("*, profiles!sessions_user_id_fkey(full_name, company)")
+      .order("created_at", { ascending: false }).order("id").limit(1000)
+    if (boundary) query = query.lte("created_at", boundary)
+    if (cursor) query = query.or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.gt.${cursor.id})`)
+    const { data, error } = await query
+    if (error) throw error
+    if (!data) throw new Error("proposal_load_failed")
+    if (!data.length) return rows
+
+    // Preserve PostgreSQL timestamp precision when advancing the cursor.
+    const page = data as unknown as AdminProposal[]
+    boundary ??= page[0].created_at
+    for (const row of page) {
+      if (!row.id || !row.created_at || seen.has(row.id)) throw new Error("proposal_pagination_failed")
+      seen.add(row.id)
+      rows.push(row)
+    }
+    cursor = page[page.length - 1]
+  }
+}
+
+function csvCell(value: string | number | null | undefined) {
+  let text = String(value ?? "")
+  if (/^[\t\r\n]|^\s*[=+@-]/.test(text)) text = "'" + text
+  return `"${text.replaceAll('"', '""')}"`
+}
+
+export function proposalsToCSV(proposals: readonly AdminProposal[], locale: Locale) {
+  const zh = locale === "zh"
+  const headers = zh
+    ? ["投稿编号", "标题", "中文标题", "议题简介", "中文简介", "议题大纲", "投稿语言", "演讲类型", "时长（分钟）", "审核状态",
+      "讲者姓名", "单位", "职位", "讲者简介", "讲者照片链接", "访客联系邮箱", "审核备注", "提交时间（ISO 8601）"]
+    : ["Submission ID", "Title", "Chinese title", "Abstract", "Chinese abstract", "Outline", "Language", "Session type", "Minutes", "Review status",
+      "Speaker name", "Organization", "Job title", "Speaker bio", "Speaker photo URL", "Guest contact email", "Review notes", "Submitted at (ISO 8601)"]
+  const rows = proposals.map((proposal) => {
+    const details = proposal.proposal_details
+    const type = topicTypes.find(value => value === proposal.type)
+    return [
+      proposal.id, proposal.title, proposal.title_zh, proposal.abstract, proposal.abstract_zh, details?.outline,
+      details?.language === "zh" ? "中文" : details?.language === "en" ? "English" : "",
+      type ? topicLabels[type][zh ? 0 : 1] : proposal.type, proposal.duration, cfp[proposal.status]?.[locale] ?? proposal.status,
+      details?.full_name || proposal.profiles?.full_name, details?.company || proposal.profiles?.company,
+      details?.position, details?.bio, details?.photo_url, proposal.guest_email, proposal.admin_feedback, proposal.created_at,
+    ]
+  })
+  return "\uFEFF" + [headers, ...rows].map(row => row.map(csvCell).join(",")).join("\r\n")
+}
