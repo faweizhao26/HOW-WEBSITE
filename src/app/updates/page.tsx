@@ -1,17 +1,18 @@
 import { cookies } from "next/headers"
-import { pageMetadata } from "@/lib/seo/page-metadata"
-
-export function generateMetadata() { return pageMetadata("/updates") }
 import Image from "next/image"
-import { Calendar } from "lucide-react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import Link from "next/link"
+import { ArrowRight } from "lucide-react"
+import { pageMetadata } from "@/lib/seo/page-metadata"
 import { getPublishedNews } from "@/lib/content/public"
 import { getLocale } from "@/lib/i18n/utils"
+import { UpdateDate, updateHref } from "./update-ui"
+
+export function generateMetadata() { return pageMetadata("/updates") }
 
 export default async function UpdatesPage() {
   const cookieStore = await cookies()
   const locale = getLocale(cookieStore.get("lang")?.value)
-  const result = await getPublishedNews()
+  const result = await getPublishedNews(locale)
   const posts = result.status === "ready" ? result.data : []
 
   return (
@@ -35,31 +36,26 @@ export default async function UpdatesPage() {
       )}
 
       {result.status === "ready" && (
-        <div className="space-y-5">
+        <ul className="divide-y border-y">
           {posts.map((post) => (
-            <Card key={post.id} className="border-zinc-200 bg-white/80 transition-colors hover:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900/50 dark:hover:border-zinc-700">
-              {post.cover_url && (
-                <div className="relative aspect-[16/7] overflow-hidden border-b border-zinc-200 dark:border-zinc-800">
-                  <Image src={post.cover_url} alt="" fill unoptimized className="object-cover" />
+            <li key={post.id}>
+              <Link href={updateHref(post.id)} className="group flex min-h-24 items-center gap-3 px-2 py-5 transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring sm:gap-5 sm:px-4">
+                {post.cover_url && (
+                  <div className="relative aspect-[4/3] w-16 shrink-0 overflow-hidden rounded-md bg-muted sm:w-28">
+                    <Image src={post.cover_url} alt="" fill unoptimized sizes="(min-width: 640px) 112px, 64px" className="object-cover" />
+                  </div>
+                )}
+                <div className="min-w-0 flex-1 space-y-1">
+                  <UpdateDate date={post.published_at} locale={locale} />
+                  <h2 className="font-semibold leading-snug text-foreground [overflow-wrap:anywhere] group-hover:text-emerald-700 sm:text-lg dark:group-hover:text-emerald-400">
+                    {post.title}
+                  </h2>
                 </div>
-              )}
-              <CardHeader>
-                <div className="mb-2 flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400">
-                  <Calendar className="size-4" />
-                  {new Date(post.published_at).toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US", { year: "numeric", month: "long", day: "numeric" })}
-                </div>
-                <CardTitle className="text-xl text-zinc-950 dark:text-white">
-                  {locale === "zh" && post.title_zh ? post.title_zh : post.title}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="whitespace-pre-line leading-relaxed text-zinc-600 dark:text-zinc-400">
-                  {locale === "zh" && post.content_zh ? post.content_zh : post.content}
-                </p>
-              </CardContent>
-            </Card>
+                <ArrowRight className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground" aria-hidden="true" />
+              </Link>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   )

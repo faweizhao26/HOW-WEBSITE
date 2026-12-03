@@ -7,6 +7,7 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import ts from "typescript"
 import { getCFPState, parseCFPSettings } from "../src/lib/cfp/settings.ts"
+import { isSiteImageUrl } from "../src/lib/content/article-images.ts"
 
 const require = createRequire(import.meta.url)
 function loadView(filename) {
@@ -15,7 +16,8 @@ function loadView(filename) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
   }).outputText
   const context = { exports: {}, require: name => name === "@/components/ui/badge" ? { Badge: "span" }
-    : name === "@/lib/cfp/settings" ? { getCFPState } : name === "./content-markdown" ? loadView("content-markdown") : require(name) }
+    : name === "@/lib/cfp/settings" ? { getCFPState } : name === "@/lib/content/article-images" ? { isSiteImageUrl }
+      : name === "./content-markdown" ? loadView("content-markdown") : require(name) }
   vm.runInNewContext(js, context)
   return context.exports
 }

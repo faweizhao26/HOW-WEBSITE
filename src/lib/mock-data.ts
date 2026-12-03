@@ -284,5 +284,8 @@ export function getPublishedMockSponsors(): PublishedSponsor[] {
 }
 
 export function getPublishedMockNews(): PublishedNewsPost[] {
-  return newsSeeds.map((post) => ({ ...post, cover_url: null }))
+  return newsSeeds.map((post) => ({
+    ...post, cover_url: null, cover_url_en: null, cover_url_zh: null,
+    published_at_en: post.published_at, published_at_zh: post.published_at,
+  }))
 }

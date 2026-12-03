@@ -17,7 +17,7 @@ type RpcName =
   | "unpublish_session"
   | "publish_sponsor"
   | "unpublish_sponsor"
-  | "publish_news_post"
+  | "set_news_locale_publication"
   | "unpublish_news_post"
   | "publish_agenda"
   | "rollback_agenda_release"
@@ -28,7 +28,7 @@ const SAFE_ACTION_ERROR = "操作失败，请稍后重试。Action failed. Pleas
 
 async function runPublicationAction(
   rpcName: RpcName,
-  args: Record<string, string | null> | undefined,
+  args: Record<string, string | boolean | null> | undefined,
   paths: string[]
 ): Promise<PublicationActionResult> {
   try {
@@ -77,16 +77,17 @@ export async function unpublishSponsor(id: string) {
   return runPublicationAction("unpublish_sponsor", { p_sponsor_id: id }, ["/admin/sponsors", "/sponsors"])
 }
 
-export async function publishNewsPost(id: string, publishedAt?: string) {
+export async function setNewsLocalePublication(id: string, locale: "en" | "zh", publish: boolean) {
+  if ((locale !== "en" && locale !== "zh") || typeof publish !== "boolean") return { ok: false, message: SAFE_ACTION_ERROR } as const
   return runPublicationAction(
-    "publish_news_post",
-    { p_post_id: id, p_published_at: publishedAt ?? null },
-    ["/admin/updates", "/updates", "/"]
+    "set_news_locale_publication",
+    { p_post_id: id, p_locale: locale, p_publish: publish },
+    ["/admin/updates", "/updates", `/updates/${encodeURIComponent(id)}`, "/"]
   )
 }
 
 export async function unpublishNewsPost(id: string) {
-  return runPublicationAction("unpublish_news_post", { p_post_id: id }, ["/admin/updates", "/updates", "/"])
+  return runPublicationAction("unpublish_news_post", { p_post_id: id }, ["/admin/updates", "/updates", `/updates/${encodeURIComponent(id)}`, "/"])
 }
 
 export async function publishAgenda() {

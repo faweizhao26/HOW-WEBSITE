@@ -7,6 +7,7 @@ import { Pencil, Plus, UserRound } from "lucide-react"
 import { toast } from "sonner"
 import { PublicationActions } from "@/components/admin/publication-actions"
 import { PublicationBadge } from "@/components/admin/publication-badge"
+import { MediaUploadContext, SiteMediaField } from "@/components/admin/site-media-field"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -108,9 +109,12 @@ export default function AdminSpeakersPage() {
   const [speakers, setSpeakers] = useState<Speaker[]>(() => mockMode ? getMockSpeakers() : [])
   const [loading, setLoading] = useState(!mockMode)
   const [saving, setSaving] = useState(false)
+  const [uploads, setUploads] = useState(0)
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Speaker | null>(null)
   const [form, setForm] = useState<SpeakerFormState>(emptyForm)
+  const reportUpload = useCallback((active: boolean) => setUploads(count => Math.max(0, count + (active ? 1 : -1))), [])
+  const busy = saving || uploads > 0
 
   const sortedSpeakers = useMemo(
     () => [...speakers].sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name)),
@@ -161,6 +165,7 @@ export default function AdminSpeakersPage() {
 
   async function saveSpeaker(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (busy) return
     setSaving(true)
     const now = new Date().toISOString()
     const payload = {
@@ -283,13 +288,15 @@ export default function AdminSpeakersPage() {
         </div>
       )}
 
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={next => { if (uploads === 0) setOpen(next) }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{editing ? (locale === "zh" ? "编辑讲者" : "Edit speaker") : (locale === "zh" ? "添加讲者" : "Add speaker")}</DialogTitle>
             <DialogDescription>{locale === "zh" ? "英文名称为必填，其余双语字段可按已有信息补充。" : "English name is required; add bilingual details as available."}</DialogDescription>
           </DialogHeader>
-          <form onSubmit={saveSpeaker} className="space-y-4">
+          <MediaUploadContext.Provider value={reportUpload}>
+          <form onSubmit={saveSpeaker}>
+            <fieldset className="min-w-0 space-y-4" disabled={busy}>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2"><Label htmlFor="speaker-name">Name</Label><Input id="speaker-name" value={form.name} onChange={(e) => setField("name", e.target.value)} required /></div>
               <div className="space-y-2"><Label htmlFor="speaker-name-zh">姓名</Label><Input id="speaker-name-zh" value={form.name_zh} onChange={(e) => setField("name_zh", e.target.value)} /></div>
@@ -302,16 +309,27 @@ export default function AdminSpeakersPage() {
               <div className="space-y-2"><Label htmlFor="speaker-bio">Bio</Label><Textarea id="speaker-bio" value={form.bio} onChange={(e) => setField("bio", e.target.value)} /></div>
               <div className="space-y-2"><Label htmlFor="speaker-bio-zh">简介（中文）</Label><Textarea id="speaker-bio-zh" value={form.bio_zh} onChange={(e) => setField("bio_zh", e.target.value)} /></div>
             </div>
-            <div className="space-y-2"><Label htmlFor="speaker-avatar">Avatar URL</Label><Input id="speaker-avatar" type="url" value={form.avatar_url} onChange={(e) => setField("avatar_url", e.target.value)} placeholder="https://..." /></div>
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="min-w-0 flex-1 basis-56">
+                <SiteMediaField label={locale === "zh" ? "讲者头像（可选）" : "Speaker photo (optional)"} path="speakers.avatar_url" kind="image" type="url"
+                  locale={locale} value={form.avatar_url} onChange={url => setField("avatar_url", url)} disabled={busy} />
+              </div>
+              {form.avatar_url && <Avatar size="lg">
+                <AvatarImage src={form.avatar_url} alt={locale === "zh" ? "讲者头像预览" : "Speaker photo preview"} />
+                <AvatarFallback><UserRound className="size-4" aria-hidden="true" /></AvatarFallback>
+              </Avatar>}
+            </div>
             <div className="grid gap-4 sm:grid-cols-[1fr_9rem]">
               <div className="space-y-2"><Label htmlFor="speaker-profile">{locale === "zh" ? "关联账户 ID（可选）" : "Linked profile ID (optional)"}</Label><Input id="speaker-profile" value={form.profile_id} onChange={(e) => setField("profile_id", e.target.value)} placeholder="UUID" /></div>
               <div className="space-y-2"><Label htmlFor="speaker-order">{locale === "zh" ? "排序" : "Sort order"}</Label><Input id="speaker-order" type="number" value={form.sort_order} onChange={(e) => setField("sort_order", e.target.value)} /></div>
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>{locale === "zh" ? "取消" : "Cancel"}</Button>
-              <Button type="submit" disabled={saving}>{saving ? (locale === "zh" ? "保存中" : "Saving") : (locale === "zh" ? "保存" : "Save")}</Button>
+              <Button type="submit" disabled={busy}>{saving ? (locale === "zh" ? "保存中" : "Saving") : (locale === "zh" ? "保存" : "Save")}</Button>
             </DialogFooter>
+            </fieldset>
           </form>
+          </MediaUploadContext.Provider>
         </DialogContent>
       </Dialog>
     </div>

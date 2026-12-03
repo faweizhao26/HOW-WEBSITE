@@ -254,6 +254,10 @@ export type PublishedNewsPost = {
   content_zh: string | null
   cover_url: string | null
   published_at: string
+  published_at_en: string | null
+  published_at_zh: string | null
+  cover_url_en: string | null
+  cover_url_zh: string | null
 }
 
 export type AgendaReleaseSlot = {

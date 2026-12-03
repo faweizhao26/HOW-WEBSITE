@@ -5,13 +5,12 @@ import { useRouter } from "next/navigation"
 import { EyeOff, RefreshCw, RotateCcw, Send } from "lucide-react"
 import { toast } from "sonner"
 import {
-  publishNewsPost,
+  setNewsLocalePublication,
   publishSession,
   publishSpeaker,
   publishSponsor,
   rollbackAgenda,
   rollbackSiteSettings,
-  unpublishNewsPost,
   unpublishSession,
   unpublishSpeaker,
   unpublishSponsor,
@@ -31,37 +30,35 @@ import {
 import { Button } from "@/components/ui/button"
 import type { Locale } from "@/lib/i18n/utils"
 
-type ItemKind = "speaker" | "session" | "sponsor" | "news"
+type ItemKind = "speaker" | "session" | "sponsor"
 type ReleaseKind = "agenda-release" | "settings-release"
 
 type PublicationActionsProps = {
   id: string
   locale: Locale
-  kind: ItemKind | ReleaseKind
   status?: "draft" | "published"
   hasPendingChanges?: boolean
   publishDisabled?: boolean
   onCompleted?: () => void
-}
+} & ({ kind: "news"; newsLocale: Locale } | { kind: ItemKind | ReleaseKind; newsLocale?: never })
 
 const publishActions = {
   speaker: publishSpeaker,
   session: publishSession,
   sponsor: publishSponsor,
-  news: publishNewsPost,
 } as const
 
 const unpublishActions = {
   speaker: unpublishSpeaker,
   session: unpublishSession,
   sponsor: unpublishSponsor,
-  news: unpublishNewsPost,
 } as const
 
 export function PublicationActions({
   id,
   locale,
   kind,
+  newsLocale,
   status = "draft",
   hasPendingChanges = false,
   publishDisabled = false,
@@ -70,6 +67,11 @@ export function PublicationActions({
   const [isPending, startTransition] = useTransition()
   const router = useRouter()
   const isRelease = kind === "agenda-release" || kind === "settings-release"
+  const language = newsLocale ? (locale === "zh" ? (newsLocale === "zh" ? "中文" : "英文") : (newsLocale === "zh" ? "Chinese" : "English")) : null
+  const publishLabel = status === "draft" ? (locale === "zh" ? "发布" : "Publish")
+    : locale === "zh" ? (hasPendingChanges ? "更新" : "重新发布") : (hasPendingChanges ? "Update" : "Republish")
+  const unpublishLabel = locale === "zh" ? "撤销发布" : "Unpublish"
+  const languageSuffix = language ? `${locale === "en" ? " " : ""}${language}` : ""
 
   function complete(result: PublicationActionResult, successMessage: string) {
     if (result.ok) {
@@ -84,7 +86,7 @@ export function PublicationActions({
   function publish() {
     if (isRelease) return
     startTransition(async () => {
-      const result = await publishActions[kind](id)
+      const result = kind === "news" ? await setNewsLocalePublication(id, newsLocale, true) : await publishActions[kind](id)
       complete(result, locale === "zh" ? "发布成功" : "Published")
     })
   }
@@ -95,7 +97,9 @@ export function PublicationActions({
         ? await rollbackAgenda(id)
         : kind === "settings-release"
           ? await rollbackSiteSettings(id)
-          : await unpublishActions[kind](id)
+          : kind === "news"
+            ? await setNewsLocalePublication(id, newsLocale, false)
+            : await unpublishActions[kind](id)
       complete(
         result,
         isRelease
@@ -110,9 +114,9 @@ export function PublicationActions({
       {!isRelease && (
         <Button size="sm" onClick={publish} disabled={isPending || publishDisabled}>
           {status === "published" ? <RefreshCw /> : <Send />}
-          {status === "published"
-            ? (locale === "zh" ? (hasPendingChanges ? "发布更改" : "重新发布") : (hasPendingChanges ? "Publish changes" : "Republish"))
-            : (locale === "zh" ? "发布" : "Publish")}
+          {kind !== "news" && status === "published" && hasPendingChanges
+            ? (locale === "zh" ? "发布更改" : "Publish changes")
+            : publishLabel + languageSuffix}
         </Button>
       )}
 
@@ -120,7 +124,7 @@ export function PublicationActions({
         <AlertDialog>
           <AlertDialogTrigger render={<Button size="sm" variant="outline" disabled={isPending} />}>
             {isRelease ? <RotateCcw /> : <EyeOff />}
-            {isRelease ? (locale === "zh" ? "回滚" : "Restore") : (locale === "zh" ? "撤销发布" : "Unpublish")}
+            {isRelease ? (locale === "zh" ? "回滚" : "Restore") : unpublishLabel + languageSuffix}
           </AlertDialogTrigger>
           <AlertDialogContent>
             <AlertDialogHeader>
@@ -128,7 +132,9 @@ export function PublicationActions({
               <AlertDialogDescription>
                 {isRelease
                   ? (locale === "zh" ? "公开内容将恢复为这个历史版本。" : "Public content will be restored to this release.")
-                  : (locale === "zh" ? "此内容将从公开网站移除，草稿会保留。" : "This content will be removed from the public site while its draft is kept.")}
+                  : language
+                    ? (locale === "zh" ? `只下架${language}版本，草稿和另一语言版本不受影响。` : `Only the ${language} version is removed. The draft and the other language are kept.`)
+                    : (locale === "zh" ? "此内容将从公开网站移除，草稿会保留。" : "This content will be removed from the public site while its draft is kept.")}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

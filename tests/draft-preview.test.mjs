@@ -209,6 +209,56 @@ test("attendee guide formats section body in both languages while other page bod
   assert.match(render("about", "zh"), /## 入境条件/)
 })
 
+test("conference updates link to individual articles without displaying their full content in the list", async () => {
+  const photo = "https://storage.example.test/storage/v1/object/public/conference-media/site-content/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222.png"
+  const post = { id: "a8e36aa1-3751-4a68-9ed7-7356cfd2d02c", title: "大会征稿开启",
+    content: `## 投稿时间\n\n- **这是正文**\n\n![合照](${photo})\n\n![站外图](https://other.example.test/image.png)`, cover_url: null,
+    published_at: "2026-12-02T18:00:00Z" }
+  const load = loader({
+    "next/headers": { cookies: async () => ({ get: () => ({ value: "zh" }) }) },
+    "@/lib/seo/page-metadata": { pageMetadata: async () => ({ title: "Conference Updates" }) },
+    "@/lib/content/public": {
+      getPublishedNews: async () => ({ status: "ready", data: [post] }),
+      getPublishedNewsPost: async id => id === post.id ? { status: "ready", data: post } : { status: "empty" },
+    },
+  }, { process: { env: { SITE_URL: "https://how.example", NEXT_PUBLIC_SUPABASE_URL: "https://storage.example.test" } } })
+  const list = renderToStaticMarkup(await load("@/app/updates/page").default())
+  assert.ok(list.includes(`href="/updates/${post.id}"`))
+  assert.match(list, /大会征稿开启/)
+  assert.doesNotMatch(list, /这是正文|投稿时间/)
+  const { default: Article, generateMetadata } = load("@/app/updates/[id]/page")
+  const props = { params: Promise.resolve({ id: post.id }) }
+  const detail = renderToStaticMarkup(await Article(props))
+  assert.match(detail, /<h1[^>]*>大会征稿开启<\/h1>/)
+  assert.match(detail, /<h2[^>]*>投稿时间<\/h2>/)
+  assert.match(detail, /<li><strong[^>]*>这是正文<\/strong><\/li>/)
+  assert.match(detail, /<img[^>]*alt="合照"/)
+  assert.doesNotMatch(detail, /<img[^>]*other\.example\.test/)
+  assert.match(detail, /href="\/updates"/)
+  assert.ok((await generateMetadata(props)).alternates.canonical.endsWith(`/updates/${post.id}`))
+  await assert.rejects(Article({ params: Promise.resolve({ id: "not-published" }) }), { digest: "NEXT_HTTP_ERROR_FALLBACK;404" })
+})
+
+test("a Chinese-only news article is not listed or readable on the English site", async () => {
+  const post = { id: "a8e36aa1-3751-4a68-9ed7-7356cfd2d02c", title: "仅中文", content: "中文正文", published_at: "2026-12-03T05:00:00Z", cover_url: null }
+  const locales = []
+  const { default: List } = loader({
+    "next/headers": { cookies: async () => ({ get: () => ({ value: "en" }) }) },
+    "@/lib/seo/page-metadata": { pageMetadata: async () => ({}) },
+    "@/lib/content/public": { getPublishedNews: async locale => { locales.push(locale); return { status: "empty" } } },
+  })("@/app/updates/page")
+  const { default: Article } = loader({
+    "next/headers": { cookies: async () => ({ get: () => ({ value: "en" }) }) },
+    "@/lib/content/public": { getPublishedNewsPost: async (id, locale) => {
+      locales.push(locale)
+      return id === post.id && locale === "zh" ? { status: "ready", data: post } : { status: "empty" }
+    } },
+  })("@/app/updates/[id]/page")
+  assert.doesNotMatch(renderToStaticMarkup(await List()), /仅中文/)
+  await assert.rejects(Article({ params: Promise.resolve({ id: post.id }) }), { digest: "NEXT_HTTP_ERROR_FALLBACK;404" })
+  assert.deepEqual(locales, ["en", "en"])
+})
+
 test("preview message guard requires parent, same origin, exact type and valid settings", () => {
   const { readSettingsPreviewMessage } = loader()("@/components/admin/settings-preview-frame")
   const parent = {}, origin = "https://how.example"

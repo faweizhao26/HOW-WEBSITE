@@ -13,6 +13,7 @@ import type {
 import { getPublishedMockNews, getPublishedMockSponsors, mockSlots } from "@/lib/mock-data"
 import { createPublicContentClient } from "@/lib/supabase/public"
 import { defaultSiteSettings } from "@/lib/content/settings"
+import type { Locale } from "@/lib/i18n/utils"
 
 const CONTENT_UNAVAILABLE = "Published content is temporarily unavailable."
 const MOCK_PUBLISHED_AT = "2026-09-29T00:00:00.000Z"
@@ -189,14 +190,61 @@ export async function getPublishedSponsors(): Promise<PublicContentResult<Publis
   }
 }
 
-export async function getPublishedNews(): Promise<PublicContentResult<PublishedNewsPost[]>> {
-  if (getContentMode() === "mock") return listResult(getPublishedMockNews())
+type NewsArticle = Pick<PublishedNewsPost, "id" | "title" | "content" | "cover_url" | "published_at">
+type NewsListEntry = Omit<NewsArticle, "content">
+
+function newsColumns(locale: Locale) {
+  const zh = locale === "zh"
+  return {
+    date: zh ? "published_at_zh" : "published_at_en",
+    title: zh ? "title_zh" : "title",
+    body: zh ? "content_zh" : "content",
+    cover: zh ? "cover_url_zh" : "cover_url_en",
+  } as const
+}
+
+function localizedMockNews(locale: Locale): NewsArticle[] {
+  const columns = newsColumns(locale)
+  return getPublishedMockNews().flatMap(post => {
+    const date = post[columns.date], title = post[columns.title], content = post[columns.body]
+    return date && title && content ? [{ id: post.id, title, content, cover_url: post[columns.cover], published_at: date }] : []
+  })
+}
+
+export async function getPublishedNews(locale: Locale): Promise<PublicContentResult<NewsListEntry[]>> {
+  if (getContentMode() === "mock") {
+    return listResult(localizedMockNews(locale).sort((a, b) => b.published_at.localeCompare(a.published_at))
+      .map(({ id, title, cover_url, published_at }) => ({ id, title, cover_url, published_at })))
+  }
 
   try {
+    const columns = newsColumns(locale)
     const supabase = createPublicContentClient()
-    const { data, error } = await supabase.from("published_news_posts").select("*").order("published_at", { ascending: false })
+    const { data, error } = await supabase.from("published_news_posts")
+      .select(`id,title:${columns.title},cover_url:${columns.cover},published_at:${columns.date}`)
+      .not(columns.date, "is", null).order(columns.date, { ascending: false }).order("id")
     if (error) return unavailable()
-    return listResult((data ?? []) as PublishedNewsPost[])
+    return listResult((data ?? []) as NewsListEntry[])
+  } catch {
+    return unavailable()
+  }
+}
+
+export async function getPublishedNewsPost(id: string, locale: Locale): Promise<PublicContentResult<NewsArticle>> {
+  if (getContentMode() === "mock") {
+    const post = localizedMockNews(locale).find(row => row.id === id)
+    return post ? { status: "ready", data: post } : { status: "empty" }
+  }
+  if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) return { status: "empty" }
+
+  try {
+    const columns = newsColumns(locale)
+    const supabase = createPublicContentClient()
+    const { data, error } = await supabase.from("published_news_posts")
+      .select(`id,title:${columns.title},content:${columns.body},cover_url:${columns.cover},published_at:${columns.date}`)
+      .eq("id", id).not(columns.date, "is", null).maybeSingle()
+    if (error) return unavailable()
+    return data ? { status: "ready", data: data as NewsArticle } : { status: "empty" }
   } catch {
     return unavailable()
   }

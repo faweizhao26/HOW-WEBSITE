@@ -62,16 +62,23 @@ test("successful publish, unpublish and rollback immediately invalidate shared p
     "@/lib/auth/require-admin": { requireAdmin: async () => { if (denied) throw Error("denied") } },
     "@/lib/supabase/server": { createServerSupabase: async () => ({
       from: () => ({ select: async () => ({ data: Object.entries(defaultSiteSettings).map(([key, value]) => ({ key, value })) }) }),
-      rpc: async name => { events.push(["rpc", name]); return failed ? { error: new Error("failed") } : { data: "release" } },
+      rpc: async (name, args) => { events.push(["rpc", name, args]); return failed ? { error: new Error("failed") } : { data: "release" } },
     }) },
     "@/lib/content/settings": { validateSettingsDraft },
     "@/lib/content/cache-policy": policy,
   })
-  for (const name of ["publishSpeaker", "unpublishSpeaker", "publishSession", "unpublishSession", "publishSponsor", "unpublishSponsor", "publishNewsPost", "unpublishNewsPost", "publishAgenda", "rollbackAgenda", "publishSiteSettings", "rollbackSiteSettings"]) {
+  for (const name of ["publishSpeaker", "unpublishSpeaker", "publishSession", "unpublishSession", "publishSponsor", "unpublishSponsor", "unpublishNewsPost", "publishAgenda", "rollbackAgenda", "publishSiteSettings", "rollbackSiteSettings"]) {
     events.length = 0
     assert.equal((await actions[name]("id")).ok, true)
     assert.equal(events[0][0], "rpc")
     assert.deepEqual(events[1], ["tag", policy.PUBLIC_CONTENT_CACHE_TAG])
+  }
+  for (const publish of [true, false]) {
+    events.length = 0
+    assert.equal((await actions.setNewsLocalePublication("id", "zh", publish)).ok, true)
+    assert.deepEqual(JSON.parse(JSON.stringify(events[0])), ["rpc", "set_news_locale_publication", { p_post_id: "id", p_locale: "zh", p_publish: publish }])
+    assert.deepEqual(events[1], ["tag", policy.PUBLIC_CONTENT_CACHE_TAG])
+    assert.ok(events.some(([type, path]) => type === "path" && path === "/updates/id"))
   }
   for (const reason of ["denied", "failed"]) {
     events.length = 0; denied = reason === "denied"; failed = reason === "failed"
