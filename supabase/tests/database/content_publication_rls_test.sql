@@ -65,6 +65,7 @@ select has_function('public', 'publish_speaker', array['uuid'], 'speaker publish
 select has_function('public', 'publish_session', array['uuid'], 'session publish RPC exists');
 select has_function('public', 'publish_agenda', array[]::text[], 'agenda publish RPC exists');
 select has_function('public', 'publish_site_settings', array[]::text[], 'settings publish RPC exists');
+select has_function('public', 'set_news_locale_publication', array['uuid', 'text', 'boolean'], 'localized news publish RPC exists');
 
 set local role anon;
 select results_eq(
@@ -180,6 +181,7 @@ cross join (values
   ('unpublish_sponsor', $$'40000000-0000-0000-0000-000000000001'::uuid$$),
   ('publish_news_post', $$'50000000-0000-0000-0000-000000000001'::uuid, NULL::timestamptz$$),
   ('unpublish_news_post', $$'50000000-0000-0000-0000-000000000001'::uuid$$),
+  ('set_news_locale_publication', $$'50000000-0000-0000-0000-000000000001'::uuid, 'zh'::text, TRUE$$),
   ('publish_agenda', ''),
   ('rollback_agenda_release', $$'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid$$),
   ('publish_site_settings', ''),
@@ -330,6 +332,22 @@ select lives_ok($$select public.publish_news_post('50000000-0000-0000-0000-00000
 select is((select title from public.published_news_posts where id = '50000000-0000-0000-0000-000000000001'), 'Edited news', 'republish updates public news');
 select lives_ok($$select public.unpublish_news_post('50000000-0000-0000-0000-000000000001')$$, 'administrator can withdraw news');
 select is((select count(*) from public.published_news_posts where id = '50000000-0000-0000-0000-000000000001'), 0::bigint, 'withdrawn news is hidden');
+
+insert into public.news_posts (id, title, content, title_zh, content_zh, cover_url)
+values ('50000000-0000-0000-0000-000000000002', 'English title', 'English draft', '中文标题', '中文正文', '/first.png');
+select lives_ok($$select public.set_news_locale_publication('50000000-0000-0000-0000-000000000002', 'zh', true)$$, 'administrator can publish just Chinese');
+select is((select content from public.published_news_posts where id = '50000000-0000-0000-0000-000000000002'), '', 'unpublished English is not present in the public projection');
+select is((select published_at_en from public.published_news_posts where id = '50000000-0000-0000-0000-000000000002'), null::timestamptz, 'English remains unpublished');
+update public.news_posts set content_zh = '中文修改', cover_url = '/second.png'
+where id = '50000000-0000-0000-0000-000000000002';
+select lives_ok($$select public.set_news_locale_publication('50000000-0000-0000-0000-000000000002', 'en', true)$$, 'administrator can publish English later');
+select is((select content_zh from public.published_news_posts where id = '50000000-0000-0000-0000-000000000002'), '中文正文', 'publishing English does not publish Chinese draft changes');
+select is((select cover_url_zh from public.published_news_posts where id = '50000000-0000-0000-0000-000000000002'), '/first.png', 'publishing English does not update the Chinese cover');
+select lives_ok($$select public.set_news_locale_publication('50000000-0000-0000-0000-000000000002', 'zh', false)$$, 'administrator can withdraw just Chinese');
+select is((select content_zh from public.published_news_posts where id = '50000000-0000-0000-0000-000000000002'), null::text, 'withdrawn Chinese is removed from the public projection');
+select is((select content from public.published_news_posts where id = '50000000-0000-0000-0000-000000000002'), 'English draft', 'English remains public');
+select lives_ok($$select public.set_news_locale_publication('50000000-0000-0000-0000-000000000002', 'en', false)$$, 'administrator can withdraw the last language');
+select is((select publication_status from public.news_posts where id = '50000000-0000-0000-0000-000000000002'), 'draft', 'the draft remains editable after both versions are withdrawn');
 
 delete from public.agenda_slots;
 select throws_ok($$select public.publish_agenda()$$::text, 23514, null::text, 'empty agenda cannot publish'::text);

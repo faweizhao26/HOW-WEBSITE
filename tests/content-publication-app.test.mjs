@@ -40,6 +40,7 @@ test("server-only repository reads every public projection and release", () => {
     "getPublishedSessions",
     "getPublishedSponsors",
     "getPublishedNews",
+    "getPublishedNewsPost",
     "getPublishedAgenda",
   ]) {
     assert.match(source, new RegExp(`export async function ${reader}\\(`))
@@ -92,7 +93,7 @@ test("publication actions authenticate administrators and revalidate affected ro
     "unpublishSession",
     "publishSponsor",
     "unpublishSponsor",
-    "publishNewsPost",
+    "setNewsLocalePublication",
     "unpublishNewsPost",
     "publishAgenda",
     "rollbackAgenda",
@@ -205,14 +206,15 @@ test("sponsor and news drafts publish through public projections", () => {
   }
 
   assert.match(publicSponsors, /getPublishedSponsors\(\)/)
-  assert.match(publicUpdates, /getPublishedNews\(\)/)
+  assert.match(publicUpdates, /getPublishedNews\(locale\)/)
 
   for (const adminPage of [adminSponsors, adminUpdates]) {
     assert.match(adminPage, /PublicationBadge/)
     assert.match(adminPage, /PublicationActions/)
-    assert.match(adminPage, /published_at/)
     assert.match(adminPage, /updated_at/)
   }
+  assert.match(adminSponsors, /published_at/)
+  assert.match(adminUpdates, /newsLocale=\{newsLocale\}/)
 
   assert.match(adminSponsors, /from\("sponsors"\)/)
   assert.match(adminUpdates, /from\("news_posts"\)/)
