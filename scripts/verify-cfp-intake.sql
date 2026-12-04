@@ -19,13 +19,14 @@ DECLARE
   invalid_key text;
   variant record;
 BEGIN
-  FOR variant IN SELECT * FROM (VALUES ('talk',30),('workshop',30),('workshop',45),('workshop',60),('panel',30),('panel',45),('panel',60),('lightning',5)) AS t(kind, duration)
+  FOR variant IN SELECT * FROM (VALUES ('talk',30),('talk',45),('workshop',30),('workshop',45),('workshop',60),('panel',30),('panel',45),('panel',60),('lightning',5)) AS t(kind, duration)
   LOOP
     INSERT INTO public.sessions(user_id,title,abstract,duration,type,proposal_details)
       VALUES(auth.uid(),'QA ' || variant.kind,'Description',variant.duration,variant.kind,
-        CASE WHEN variant.kind = 'lightning' THEN jsonb_set(d,'{outline}','""') ELSE d END);
+        CASE WHEN variant.kind = 'lightning' THEN jsonb_set(d,'{outline}','""')
+          WHEN variant.kind = 'talk' THEN d-'outline' ELSE d END);
   END LOOP;
-  FOR variant IN SELECT * FROM (VALUES ('talk',45),('workshop',5),('panel',15),('lightning',30)) AS t(kind, duration)
+  FOR variant IN SELECT * FROM (VALUES ('talk',60),('workshop',5),('panel',15),('lightning',30)) AS t(kind, duration)
   LOOP
     BEGIN
       INSERT INTO public.sessions(user_id,title,abstract,duration,type,proposal_details)
@@ -34,7 +35,7 @@ BEGIN
     EXCEPTION WHEN check_violation THEN NULL;
     END;
   END LOOP;
-  FOREACH invalid_key IN ARRAY ARRAY['language','full_name','company','position','bio','outline'] LOOP
+  FOREACH invalid_key IN ARRAY ARRAY['language','full_name','company','position','bio'] LOOP
     BEGIN
       INSERT INTO public.sessions(user_id,title,abstract,duration,type,proposal_details)
         VALUES(auth.uid(),'QA invalid','Description',30,'talk',d-invalid_key);
@@ -42,7 +43,7 @@ BEGIN
     EXCEPTION WHEN check_violation THEN NULL;
     END;
   END LOOP;
-  IF (SELECT count(*) FROM public.sessions WHERE user_id=auth.uid()) <> 9
+  IF (SELECT count(*) FROM public.sessions WHERE user_id=auth.uid()) <> 10
      OR NOT EXISTS(SELECT 1 FROM public.sessions WHERE title='Legacy proposal' AND duration=15 AND proposal_details IS NULL) THEN
     RAISE EXCEPTION 'Legacy proposal compatibility or intake totals are incorrect';
   END IF;
@@ -58,4 +59,4 @@ DO $$ BEGIN
 END; $$;
 RESET ROLE;
 ROLLBACK;
-SELECT 'PASS required speaker details, all 8 valid format pairs, legacy records and private ownership';
+SELECT 'PASS required speaker details, 9 valid duration pairs, optional outlines, legacy records and private ownership';

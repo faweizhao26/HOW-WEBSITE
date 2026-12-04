@@ -12,13 +12,41 @@ import { conference, formatConferenceDateRange, getConferenceStartDate } from "@
 import { getCFPState, parseCFPSettings } from "@/lib/cfp/settings"
 import { getRegistrationOptions } from "@/lib/registration/settings"
 import { contentText } from "@/lib/content/site-content"
-import type { SiteContent } from "@/lib/content/site-content"
+import type { ContentBlock, SiteContent } from "@/lib/content/site-content"
 import type { PublishedSession, PublishedSponsor, PublicContentResult } from "@/lib/content/types"
 import { ContentBlocks, ContentPage, ContentContact, ContentLink } from "@/components/content/content-blocks"
 import { PastConferenceCards } from "./past-conference-cards"
 import { How2027Logo } from "@/components/layout/how-2027-logo"
 
 export type SiteViewProps = { settings: Record<string, string>; content: SiteContent; locale: "en" | "zh" }
+
+const googleSignInPrivacy: ContentBlock = {
+  id: "google-sign-in",
+  title: { en: "Google Sign-In and Your Data", zh: "Google 登录与您的数据" },
+  body: {
+    en: "Google Sign-In is optional. Public conference information is available without an account. If you choose Google Sign-In, HOW 2027 receives your Google account identifier, email address, and basic profile information such as your name and profile photo, when available. We do not request access to your Gmail, Google Drive, contacts, or calendars.",
+    zh: "Google 登录为可选方式。无需注册账号即可浏览公开的大会信息。如果您选择使用 Google 登录，HOW 2027 会获取您的 Google 账号标识、邮箱地址，以及 Google 提供的姓名、头像等基本资料。我们不会请求访问您的 Gmail、Google 云端硬盘、通讯录或日历。",
+  },
+  items: [
+    {
+      en: "Purpose: We use this information to create or match your conference account, sign you in, and show your account profile. We do not use Google account data for advertising, AI content generation, or model training.",
+      zh: "使用目的：这些信息用于创建或匹配大会账号、完成登录及显示账号资料。我们不会将 Google 账号数据用于广告、AI 内容生成或模型训练。",
+    },
+    {
+      en: "Storage and sharing: Supabase provides authentication and cloud storage for the conference website and processes your account information for those services. Google account data is not sold or provided to sponsors, advertisers, or other attendees.",
+      zh: "存储与共享：大会官网使用 Supabase 提供认证和云存储，Supabase 为提供这些服务处理您的账号信息。我们不会出售 Google 账号数据，也不会向赞助商、广告商或其他参会者提供这些数据。",
+    },
+    {
+      en: "Retention and deletion: We retain this information to provide your conference account. Use the contact email below to request access, correction, or deletion of your account data. You can also revoke access in your Google Account; revoking access does not delete data already stored by the conference site.",
+      zh: "保留与删除：我们为提供大会账号服务而保留这些信息。您可通过下方联系邮箱申请访问、更正或删除账号数据。您也可以在 Google 账号中撤销授权；撤销授权不会自动删除大会官网已保存的数据。",
+    },
+  ],
+  linkUrl: "",
+  linkLabel: { en: "", zh: "" },
+  imageUrl: "",
+  imageAlt: { en: "", zh: "" },
+  enabled: true,
+}
 
 function CFPAnnouncement({ settings, locale }: Pick<SiteViewProps, "settings" | "locale">) {
   let policy
@@ -88,7 +116,7 @@ export function HomeView({ settings, content, locale, sessions, contentState = "
           <div className="max-w-3xl [overflow-wrap:anywhere]">
             <p className="mb-4 text-base font-medium text-emerald-800 dark:text-emerald-300">{locale === "zh" ? heroTitleZh : heroTitle}</p>
             <h1 className="mb-5 text-5xl font-bold leading-tight tracking-normal text-zinc-950 sm:text-6xl lg:text-7xl dark:text-white">
-              {settings.conference_name === "HOW 2027" ? <How2027Logo prominent /> : settings.conference_name}
+              {settings.conference_name === "HOW 2027" ? <><span className="sr-only">HOW 2027</span><span aria-hidden="true"><How2027Logo prominent /></span></> : settings.conference_name}
             </h1>
             <p className="mb-7 max-w-2xl whitespace-pre-line text-xl leading-relaxed text-zinc-700 sm:text-2xl dark:text-zinc-200">{locale === "zh" ? heroSubZh : heroSub}</p>
             <div className="mb-7 flex flex-wrap gap-x-6 gap-y-3 text-sm font-medium text-zinc-700 dark:text-zinc-300">
@@ -125,6 +153,15 @@ export function HomeView({ settings, content, locale, sessions, contentState = "
       </section>
 
       <div className="mx-auto max-w-7xl space-y-12 px-4 py-12 sm:px-6 lg:px-8">
+        <section aria-labelledby="home-about-title" className="max-w-3xl space-y-3">
+          <h2 id="home-about-title" className="text-2xl font-semibold">{locale === "zh" ? `关于 ${settings.conference_name}` : `About ${settings.conference_name}`}</h2>
+          <p className="leading-relaxed text-muted-foreground">{locale === "zh"
+            ? "这是一场聚焦 PostgreSQL、IvorySQL 和开源数据库的技术大会。官网公开提供议程、讲者、参会资讯和征稿信息，无需登录即可浏览。"
+            : "This is a technical conference for the PostgreSQL, IvorySQL, and open source database communities. The schedule, speaker information, attendee guide, and call for proposals are public and can be viewed without signing in."}</p>
+          <p className="leading-relaxed text-muted-foreground">{locale === "zh"
+            ? "Google 登录为可选方式，仅用于创建和登录大会账号。"
+            : "Google Sign-In is optional and is used only to create and sign in to a conference account. "}<Link href="/privacy" className="font-medium text-emerald-700 underline underline-offset-4 dark:text-emerald-400">{locale === "zh" ? "查看隐私政策" : "Read our privacy policy"}</Link></p>
+        </section>
         <ProgressView content={content} locale={locale} />
         <OutreachLinks content={content} locale={locale} />
         <PastConferenceCards rows={content.pages.about.sections} locale={locale} />
@@ -141,8 +178,12 @@ export function SitePageView({ page, settings, content, locale }: SiteViewProps 
   const email = page === "attend" ? content.contacts.sponsor || settings.contact_email
     : page === "conduct" ? content.contacts.report || settings.contact_email : settings.contact_email
   const showContact = contactBlock && entry.sections.some(block => block.id === contactBlock && block.enabled)
+  const pageContent = page === "privacy" ? {
+    ...entry,
+    sections: [googleSignInPrivacy, ...entry.sections.filter(block => block.id !== googleSignInPrivacy.id)],
+  } : entry
   return (
-    <ContentPage page={entry} locale={locale} pastConferences={page === "about"} markdownBody={page === "attend"} registrationHref={getRegistrationOptions(settings).href}>
+    <ContentPage page={pageContent} locale={locale} pastConferences={page === "about"} markdownBody={page === "attend"} registrationHref={getRegistrationOptions(settings).href}>
       {page === "attend" && <OutreachLinks content={content} locale={locale} />}
       {showContact && <ContentContact email={email} locale={locale} sponsor={page === "attend"} />}
     </ContentPage>

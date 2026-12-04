@@ -387,6 +387,7 @@ export default function AdminSessionsPage() {
                           {details?.outline && <div><Label>{locale === "zh" ? "议题大纲" : "Outline"}</Label><p className="whitespace-pre-wrap break-words text-sm">{details.outline}</p></div>}
                           {details && <div><Label>{locale === "zh" ? "个人简介" : "Speaker bio"}</Label><p className="whitespace-pre-wrap break-words text-sm">{details.bio}</p></div>}
                           {details?.photo_url && session.user_id && ownedProposalPhoto(details.photo_url,session.user_id) && <a className="text-sm underline underline-offset-4" href={details.photo_url} target="_blank" rel="noopener noreferrer">{locale === "zh" ? "查看个人照片" : "View speaker photo"}</a>}
+                          {!session.user_id && details?.has_guest_photo && <a className="text-sm underline underline-offset-4" href={`/api/admin/proposals/${encodeURIComponent(session.id)}/photo`} target="_blank" rel="noopener noreferrer">{locale === "zh" ? "查看个人照片" : "View speaker photo"}</a>}
                           <div className="flex flex-wrap gap-2 items-center">
                             <Badge variant="outline">{session.duration} min</Badge>
                             <Badge variant="outline">{kindLabel}</Badge>

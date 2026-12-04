@@ -18,8 +18,8 @@ DECLARE
     "requestId":"7b98746e-6119-4a8c-8c59-b1827ce26302",
     "email":"guest@cfp-check.example.test","privacyAccepted":true,
     "title":"Guest intake SQL verification","abstract":"This proposal never leaves the test transaction.",
-    "type":"talk","duration":30,"proposalDetails":{"language":"en","full_name":"Guest Speaker",
-      "company":"Community","position":"Developer","bio":"Speaker bio","outline":"Outline","photo_url":null}
+    "type":"talk","duration":45,"guestPhoto":"/9j/AQL/2Q==","proposalDetails":{"language":"en","full_name":"Guest Speaker",
+      "company":"Community","position":"Developer","bio":"Speaker bio","photo_url":null}
   }';
   ref uuid;
 BEGIN
@@ -33,6 +33,26 @@ BEGIN
     RAISE EXCEPTION 'reuse of receipt with changed fields must fail';
   EXCEPTION WHEN invalid_parameter_value THEN
     IF SQLERRM <> 'cfp_guest_conflict' THEN RAISE; END IF;
+  END;
+
+  BEGIN
+    PERFORM public.submit_guest_cfp(proposal-'guestPhoto');
+    RAISE EXCEPTION 'reuse of receipt with removed photo must fail';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    IF SQLERRM <> 'cfp_guest_conflict' THEN RAISE; END IF;
+  END;
+
+  BEGIN
+    PERFORM public.submit_guest_cfp(proposal || '{"guestPhoto":"invalid"}');
+    RAISE EXCEPTION 'invalid photo must fail';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    IF SQLERRM <> 'cfp_guest_invalid' THEN RAISE; END IF;
+  END;
+
+  BEGIN
+    PERFORM public.read_guest_proposal_photo(ref);
+    RAISE EXCEPTION 'a visitor must not retrieve a private photo';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 
   BEGIN
@@ -50,7 +70,7 @@ BEGIN
   END;
 
   FOR n IN 1..4 LOOP
-    PERFORM public.submit_guest_cfp(proposal || jsonb_build_object('requestId', gen_random_uuid()));
+    PERFORM public.submit_guest_cfp((proposal-'guestPhoto') || jsonb_build_object('requestId', gen_random_uuid()));
   END LOOP;
   BEGIN
     PERFORM public.submit_guest_cfp(proposal || jsonb_build_object('requestId', gen_random_uuid()));
@@ -66,6 +86,7 @@ BEGIN
     SELECT 1 FROM public.sessions WHERE id = '7b98746e-6119-4a8c-8c59-b1827ce26302'
       AND guest_email = 'guest@cfp-check.example.test' AND user_id IS NULL
       AND status = 'pending' AND publication_status = 'draft'
+      AND duration = 45 AND proposal_details->>'outline' = '' AND proposal_details->>'has_guest_photo' = 'true'
   ) THEN RAISE EXCEPTION 'guest proposal was not stored as a private draft'; END IF;
   IF EXISTS (SELECT 1 FROM public.published_sessions WHERE id = '7b98746e-6119-4a8c-8c59-b1827ce26302') THEN
     RAISE EXCEPTION 'guest proposal was unexpectedly published';
@@ -78,6 +99,11 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.sessions WHERE guest_email = 'guest@cfp-check.example.test') THEN
     RAISE EXCEPTION 'an ordinary account can read guest contact details';
   END IF;
+  BEGIN
+    PERFORM public.read_guest_proposal_photo('7b98746e-6119-4a8c-8c59-b1827ce26302');
+    RAISE EXCEPTION 'an ordinary account can read the guest photo';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
 END $$;
 
 SET LOCAL request.jwt.claim.sub = '7b98746e-6119-4a8c-8c59-b1827ce26303';
@@ -90,6 +116,9 @@ BEGIN
     SELECT 1 FROM public.sessions WHERE id = v_id
       AND title = 'Guest intake SQL verification' AND guest_email = 'guest@cfp-check.example.test'
   ) THEN RAISE EXCEPTION 'admin cannot retrieve the title and guest contact'; END IF;
+  IF public.read_guest_proposal_photo(v_id) IS DISTINCT FROM '/9j/AQL/2Q==' THEN
+    RAISE EXCEPTION 'admin cannot retrieve the guest photo';
+  END IF;
   FOREACH v_status IN ARRAY ARRAY['waitlisted','approved','rejected'] LOOP
     UPDATE public.sessions SET status = v_status WHERE id = v_id;
     IF NOT EXISTS (

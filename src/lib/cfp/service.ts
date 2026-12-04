@@ -3,6 +3,7 @@ import { z } from "zod"
 import { cfpDurationOptions, cfpSessionTypes, getCFPState, parseCFPSettings } from "./settings.ts"
 import type { CFPPolicy, CFPType } from "./settings.ts"
 import type { ProposalReviewStatus } from "../db/schema.ts"
+import { isGuestPhoto, maxGuestPhotoTextLength } from "./guest-photo.ts"
 
 export type CFPErrorCode = "login_required" | "email_not_verified" | "invalid_input" | "load_failed" | "operation_failed" | "request_conflict" | "account_changed" | "cfp_closed" | "cfp_options_changed" | "guest_rate_limit"
 export class CFPError extends Error {
@@ -16,10 +17,10 @@ const detailsSchema = z.object({
   company: z.string().trim().min(1).max(200),
   position: z.string().trim().min(1).max(200),
   bio: z.string().trim().min(1).max(4000),
-  outline: z.string().trim().max(6000),
+  outline: z.string().trim().max(6000).default(""),
   photo_url: z.string().max(2048).url().nullable(),
 }).strict()
-export type ProposalDetails = z.infer<typeof detailsSchema>
+export type ProposalDetails = z.infer<typeof detailsSchema> & { has_guest_photo?: boolean }
 
 const proposalFields = {
   requestId: z.uuid(),
@@ -35,7 +36,7 @@ const inputSchema = z.object({
   abstractZh: z.string().trim().max(10000).optional().default(""),
   proposalDetails: detailsSchema.optional(),
 }).strict().refine(value => value.proposalDetails ? (
-  cfpDurationOptions[value.type].includes(value.duration) && (value.type === "lightning" || value.proposalDetails.outline.length > 0)
+  cfpDurationOptions[value.type].includes(value.duration)
   && !value.titleZh && !value.abstractZh
 ) : value.type !== "lightning" && value.duration !== 5)
 
@@ -49,9 +50,9 @@ const guestSchema = z.object({
   ...proposalFields,
   email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
   privacyAccepted: z.literal(true),
+  guestPhoto: z.string().max(maxGuestPhotoTextLength).refine(isGuestPhoto).optional(),
   proposalDetails: detailsSchema.extend({ photo_url: z.null() }),
-}).strict().refine(value => cfpDurationOptions[value.type].includes(value.duration)
-  && (value.type === "lightning" || value.proposalDetails.outline.length > 0))
+}).strict().refine(value => cfpDurationOptions[value.type].includes(value.duration))
 
 export function parseGuestProposalInput(input: unknown) {
   const parsed = guestSchema.safeParse(input)
@@ -66,6 +67,7 @@ export async function submitGuestProposal(client: Pick<SupabaseClient, "rpc">, i
   if (error?.message === "cfp_option_not_allowed") throw new CFPError("cfp_options_changed")
   if (error?.message === "cfp_guest_rate_limit") throw new CFPError("guest_rate_limit")
   if (error?.message === "cfp_guest_conflict") throw new CFPError("request_conflict")
+  if (error?.message === "cfp_guest_invalid") throw new CFPError("invalid_input")
   if (error || data !== values.requestId) throw new CFPError("operation_failed")
   return data as string
 }
@@ -118,7 +120,7 @@ export async function submitProposal(client: SupabaseClient, input: unknown, req
     const row = result.data as unknown as Proposal & { user_id: string }
     if (row.id !== values.requestId || (Object.keys(fields) as (keyof typeof fields)[]).some(key => row[key] !== fields[key])) throw new CFPError("request_conflict")
     const details = values.proposalDetails
-    if (details && (!row.proposal_details || (Object.keys(details) as (keyof ProposalDetails)[]).some(key => row.proposal_details?.[key] !== details[key]))) throw new CFPError("request_conflict")
+    if (details && (!row.proposal_details || (Object.keys(details) as (keyof typeof details)[]).some(key => row.proposal_details?.[key] !== details[key]))) throw new CFPError("request_conflict")
     return row as Proposal
   }
   const existing = await existingProposal()

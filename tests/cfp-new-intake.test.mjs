@@ -9,6 +9,7 @@ const input = { requestId:"43000000-0000-4000-8000-000000000002",expectedUserId:
 
 test("single-language proposals enforce the complete format matrix", () => {
   assert.ok(parseCFPSettings({}).sessionTypes.includes("lightning"))
+  assert.deepEqual(cfpDurationOptions.talk, [30, 45])
   for (const [type,allowed] of Object.entries(cfpDurationOptions)) {
     for (const duration of [5,15,30,45,60]) {
       const values = { ...input,type,duration }
@@ -20,12 +21,16 @@ test("single-language proposals enforce the complete format matrix", () => {
   assert.throws(() => parseProposalInput({...input,type:"talk",duration:30,titleZh:"Duplicate title"}))
 })
 
-test("name, unit, job title, bio and non-lightning outline cannot be blank", () => {
-  for (const key of ["full_name","company","position","bio","outline"]) {
+test("speaker details remain required, but an omitted or blank outline is accepted", () => {
+  for (const key of ["full_name","company","position","bio"]) {
     for (const value of [undefined," \t\n",1]) {
       assert.throws(() => parseProposalInput({...input,type:"workshop",duration:45,proposalDetails:{...details,[key]:value}}))
     }
   }
+  for (const outline of [undefined, " \t\n"]) {
+    assert.equal(parseProposalInput({...input,type:"workshop",duration:45,proposalDetails:{...details,outline}}).proposalDetails.outline, "")
+  }
+  assert.throws(() => parseProposalInput({...input,type:"talk",duration:30,proposalDetails:{...details,outline:"a".repeat(6001)}}))
 })
 
 test("speaker photos use the configured Supabase origin and the submitter folder", () => {

@@ -12,6 +12,7 @@ import { watchAuthUser } from "@/lib/auth/watch-auth-user"
 import { CFPError, loadCFPData, ownedProposalPhoto, parseGuestProposalInput, parseProposalInput, uploadProposalPhoto } from "@/lib/cfp/service"
 import type { CFPData, CFPErrorCode } from "@/lib/cfp/service"
 import { cfpErrors } from "@/lib/cfp/messages"
+import { prepareGuestPhoto } from "@/lib/cfp/guest-photo"
 import { cfpDurationOptions, getCFPState } from "@/lib/cfp/settings"
 import type { CFPType } from "@/lib/cfp/settings"
 import { submitCFP, submitGuestCFP } from "./actions"
@@ -95,6 +96,7 @@ export default function CFPPage() {
   const [outline, setOutline] = useState("")
   const [speaker, setSpeaker] = useState(emptySpeaker)
   const [photoUrl, setPhotoUrl] = useState<string | null>(null)
+  const [guestPhoto, setGuestPhoto] = useState<string | undefined>(undefined)
   const [uploading, setUploading] = useState(false)
   const [photoError, setPhotoError] = useState(false)
   const [duration, setDuration] = useState("30")
@@ -169,7 +171,7 @@ export default function CFPPage() {
       pending.current = false
       setSubmitting(false)
       setTitle(""); setAbstract(""); setOutline(""); setSpeaker(emptySpeaker)
-      setPhotoUrl(null); setPhotoError(false); setUploading(false); setLanguage(locale)
+      setPhotoUrl(null); setGuestPhoto(undefined); setPhotoError(false); setUploading(false); setLanguage(locale)
       setDuration("30"); setSessionType("talk")
     })
     return stop
@@ -209,13 +211,18 @@ export default function CFPPage() {
   }
 
   async function uploadPhoto(file?: File) {
-    if (!file || !user || uploading || submitting) return
-    const version = identity.current.version, owner = user.id
+    if (!file || uploading || submitting) return
+    const version = identity.current.version, owner = user?.id ?? null
     const stillOwns = () => draftOwner.current === owner && identity.current.version === version
     setUploading(true); setPhotoError(false)
     try {
-      const photo = await uploadProposalPhoto(createClient(),owner,file)
-      if (stillOwns()) setPhotoUrl(photo)
+      if (owner) {
+        const photo = await uploadProposalPhoto(createClient(), owner, file)
+        if (stillOwns()) setPhotoUrl(photo)
+      } else {
+        const photo = await prepareGuestPhoto(file)
+        if (stillOwns()) setGuestPhoto(photo)
+      }
     } catch { if (stillOwns()) setPhotoError(true) }
     finally { if (stillOwns()) setUploading(false) }
   }
@@ -231,7 +238,7 @@ export default function CFPPage() {
     const fields = { title, abstract, duration:Number(selectedDuration), type:selectedType,
       proposalDetails:{ language,...speaker,outline,photo_url:photoUrl } }
     if (!user) {
-      submitAsGuest({ ...fields, proposalDetails: { ...fields.proposalDetails, photo_url: null } }, savedGuestAttempt)
+      submitAsGuest({ ...fields, guestPhoto, proposalDetails: { ...fields.proposalDetails, photo_url: null } }, savedGuestAttempt)
       return
     }
     const fingerprint = savedAttempt?.fingerprint ?? JSON.stringify(fields)
@@ -293,7 +300,7 @@ export default function CFPPage() {
         setHasAttempt(false)
         confirmReceipt(result.id, values.title, null)
         if (fingerprint === currentFingerprint) {
-          setTitle(""); setAbstract(""); setOutline(""); setDuration("30"); setSessionType("talk")
+          setTitle(""); setAbstract(""); setOutline(""); setGuestPhoto(undefined); setPhotoError(false); setDuration("30"); setSessionType("talk")
         }
       } catch { if (identity.current.version === version) setSubmitError("operation_failed") }
       finally { if (identity.current.version === version) { pending.current = false; setSubmitting(false) } }
@@ -385,7 +392,7 @@ export default function CFPPage() {
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="cfp-duration">{cfp.durationLabel[locale]}</Label>
-                      {durations.length === 1 ? <Input id="cfp-duration" value={selectedDuration} readOnly /> :
+                      {durations.length === 1 ? <output id="cfp-duration" className={selectClass + " flex items-center"}>{selectedDuration}</output> :
                         <select id="cfp-duration" className={selectClass} value={selectedDuration} onChange={e => setDuration(e.target.value)}>
                           {durations.map(value => <option key={value} value={value}>{value}</option>)}
                         </select>}
@@ -400,8 +407,8 @@ export default function CFPPage() {
                     <Textarea id="abstract" value={abstract} onChange={e => setAbstract(e.target.value)} rows={4} maxLength={10000} required lang={language} />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="cfp-outline">{zh ? "议题大纲" : "Proposal outline"} {selectedType === "lightning" ? (zh ? "（选填）" : "(optional)") : "*"}</Label>
-                    <Textarea id="cfp-outline" value={outline} onChange={e => setOutline(e.target.value)} rows={4} maxLength={6000} required={selectedType !== "lightning"} lang={language} />
+                    <Label htmlFor="cfp-outline">{zh ? "议题大纲（选填）" : "Proposal outline (optional)"}</Label>
+                    <Textarea id="cfp-outline" value={outline} onChange={e => setOutline(e.target.value)} rows={4} maxLength={6000} lang={language} />
                   </div>
                   <div className="space-y-4 border-t pt-5">
                     <h2 className="font-semibold">{zh ? "讲者资料" : "Speaker details"}</h2>
@@ -424,20 +431,21 @@ export default function CFPPage() {
                       <Label htmlFor="cfp-guest-email">{zh ? "联系邮箱" : "Contact email"} *</Label>
                       <Input id="cfp-guest-email" type="email" autoComplete="email" maxLength={254} required value={guestEmail} onChange={e => setGuestEmail(e.target.value)} />
                     </div>}
-                    {user && <div className="space-y-2">
+                    <div className="space-y-2">
                       <Label htmlFor="cfp-photo">{zh ? "个人照片（选填）" : "Speaker photo (optional)"}</Label>
-                      <Input id="cfp-photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={e => {
+                      <Input id="cfp-photo" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="cfp-photo-hint" onChange={e => {
                         const file = e.target.files?.[0]
                         e.target.value = ""
                         void uploadPhoto(file)
                       }} />
+                      <p id="cfp-photo-hint" className="text-xs text-muted-foreground">{zh ? "JPEG、PNG 或 WebP，不超过 5 MB。" : "JPEG, PNG or WebP, up to 5 MB."}</p>
                       <div className="flex flex-wrap items-center gap-2">
                         {mayUseAvatar && <Button type="button" variant="outline" size="sm" onClick={() => { setPhotoUrl(profilePhoto); setPhotoError(false) }}>{zh ? "使用账号头像" : "Use profile photo"}</Button>}
-                        {photoUrl && <><span role="status" className="text-sm">{zh ? "已添加照片" : "Photo attached"}</span><Button type="button" variant="ghost" size="sm" onClick={() => setPhotoUrl(null)}>{zh ? "移除照片" : "Remove photo"}</Button></>}
+                        {(user ? photoUrl : guestPhoto) && <><span role="status" className="text-sm">{zh ? "已添加照片" : "Photo attached"}</span><Button type="button" variant="ghost" size="sm" onClick={() => { setPhotoUrl(null); setGuestPhoto(undefined); setPhotoError(false) }}>{zh ? "移除照片" : "Remove photo"}</Button></>}
                       </div>
-                      {uploading && <p role="status" className="text-sm">{zh ? "正在上传照片…" : "Uploading photo…"}</p>}
-                      {photoError && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{zh ? "照片上传失败，请使用不超过 5 MB 的 JPEG、PNG 或 WebP 图片重试。" : "Photo upload failed. Try a JPEG, PNG or WebP image up to 5 MB."}</p>}
-                    </div>}
+                      {uploading && <p role="status" className="text-sm">{zh ? "正在处理照片…" : "Preparing photo…"}</p>}
+                      {photoError && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{zh ? "无法添加照片，请换一张符合要求的图片重试。" : "Could not attach this photo. Try another image that meets the requirements."}</p>}
+                    </div>
                   </div>
                   {!user && <PrivacyConfirmation id="cfp-guest-privacy" locale={locale} checked={guestConsent} disabled={submitting} onChange={setGuestConsent} />}
                 </fieldset>
