@@ -10,6 +10,7 @@ import { footerCopyFields, footerCopyKey, footerCopyMaxLength } from "./footer-c
 
 export type SettingsIssue = { path: string; label: Bilingual; message: Bilingual }
 const names: Record<string, Bilingual> = {
+  question: { en: "Question", zh: "问题" },
   registration_onsite_enabled: { en: "On-site registration", zh: "站内报名" },
   registration_external_enabled: { en: "External registration", zh: "站外报名" },
   register_url: { en: "External registration URL", zh: "站外报名链接" },

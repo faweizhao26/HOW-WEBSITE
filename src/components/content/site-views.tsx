@@ -166,7 +166,7 @@ export function HomeView({ settings, content, locale, sessions, contentState = "
         <OutreachLinks content={content} locale={locale} />
         <PastConferenceCards rows={content.pages.about.sections} locale={locale} />
         <ContentBlocks blocks={content.home.sections.map(block => block.id === "cta" ? { ...block, body: { en: [block.body.en, venueLine].filter(Boolean).join("\n"), zh: [block.body.zh, venueLine].filter(Boolean).join("\n") } } : block)} locale={locale} registrationHref={registrationHref} />
-        <ConferenceFAQ settings={settings} content={content} locale={locale} />
+        <ConferenceFAQ content={content} locale={locale} />
       </div>
     </div>
   )
