@@ -12,10 +12,10 @@ import { contentText, newContentBlock, pastConferenceEnglishUrl } from "@/lib/co
 import type { Bilingual, ContentBlock } from "@/lib/content/site-content"
 import { isPastConferenceEntry, pastConferenceEntryId, pastConferencesId } from "@/lib/content/past-conferences"
 
-export function CopyField({ label, path, value, onChange, multiline = false }: { label: string; path: string; value: Bilingual; onChange: (value: Bilingual) => void; multiline?: boolean }) {
+export function CopyField({ label, path, value, onChange, multiline = false, maxLength = 10000 }: { label: string; path: string; value: Bilingual; onChange: (value: Bilingual) => void; multiline?: boolean; maxLength?: number }) {
   const id = useId()
   const Control = multiline ? Textarea : Input
-  return <div data-setting-path={path} className="grid gap-4 sm:grid-cols-2">{(["en", "zh"] as const).map(language => <div key={language} className="space-y-2"><Label htmlFor={`${id}-${language}`}>{label} ({language === "zh" ? "中文" : "English"})</Label><Control id={`${id}-${language}`} data-setting-path={`${path}.${language}`} value={value[language]} maxLength={10000} onChange={event => onChange({ ...value, [language]: event.target.value })} /></div>)}</div>
+  return <div data-setting-path={path} className="grid gap-4 sm:grid-cols-2">{(["en", "zh"] as const).map(language => <div key={language} className="space-y-2"><Label htmlFor={`${id}-${language}`}>{label} ({language === "zh" ? "中文" : "English"})</Label><Control id={`${id}-${language}`} data-setting-path={`${path}.${language}`} value={value[language]} maxLength={maxLength} onChange={event => onChange({ ...value, [language]: event.target.value })} /></div>)}</div>
 }
 
 export function UrlField({ label, path, value, onChange }: { label: string; path: string; value: string; onChange: (value: string) => void }) {

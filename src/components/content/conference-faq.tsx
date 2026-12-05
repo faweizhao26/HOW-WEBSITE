@@ -1,9 +1,10 @@
 import { ChevronDown } from "lucide-react"
 import { getBrowsableFAQ } from "@/lib/content/conference-faq"
-import type { FAQPublishedContent } from "@/lib/content/conference-faq"
+import type { SiteContent } from "@/lib/content/site-content"
 
-export function ConferenceFAQ({ settings, content, locale }: FAQPublishedContent & { locale: "en" | "zh" }) {
-  const rows = getBrowsableFAQ(locale, { settings, content })
+export function ConferenceFAQ({ content, locale }: { content: SiteContent; locale: "en" | "zh" }) {
+  const rows = getBrowsableFAQ(locale, content)
+  if (!rows.length) return null
   return <section id="faq" aria-labelledby="faq-heading" className="scroll-mt-24 border-t border-border py-12 sm:py-16">
     <div className="grid gap-8 lg:grid-cols-[1fr_2fr] lg:gap-16">
       <h2 id="faq-heading" className="text-2xl font-semibold text-zinc-950 dark:text-white">{locale === "zh" ? "常见问题" : "Frequently asked questions"}</h2>

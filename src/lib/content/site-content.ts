@@ -24,10 +24,24 @@ export function defaultOutreach() {
 }
 const outreachSchema = z.object({ sponsorship: z.object({ enabled: z.boolean(), tiers, prospectusUrl: link }), media: optionalPage, speakerGuide: optionalPage, progress: optionalPage })
 const email = z.email().max(320).or(z.literal(""))
+export const homepageQuestionLimit = 200
+export const homepageFaqItemLimit = 50
+const questionText = z.string().max(homepageQuestionLimit)
+const homepageFaq = z.object({
+  enabled: z.boolean(),
+  items: z.array(z.object({
+    id: z.string().min(1).max(80),
+    question: z.object({ en: questionText, zh: questionText }),
+    answer: bilingualSchema,
+    enabled: z.boolean(),
+  })).max(homepageFaqItemLimit).refine(rows => new Set(rows.map(row => row.id)).size === rows.length),
+})
+export type HomepageFAQ = z.infer<typeof homepageFaq>
+
 export const siteContentSchema = z.object({
   contacts: z.object({ sponsor: email, report: email }),
   venue: z.object({ confirmed: z.boolean(), name: bilingualSchema, address: bilingualSchema, directions: bilingualSchema, mapUrl: link, imageUrl: link, imageAlt: bilingualSchema }),
-  home: z.object({ sections: blocks }),
+  home: z.object({ sections: blocks, faq: homepageFaq.optional() }),
   pages: z.object({ about: pageSchema, attend: pageSchema, privacy: pageSchema, conduct: pageSchema }),
   sponsorRecruitment: blockSchema,
   outreach: outreachSchema.default(defaultOutreach),

@@ -36,22 +36,20 @@ test("FAQ refreshing requests a no-store published snapshot and rejects unavaila
   await assert.rejects(api.loadConferenceFAQ(async () => Response.json({ status: "error" }, { status: 503 })))
 })
 
-test("browsable FAQ uses canonical facts and enabled published custom answers with locale titles", () => {
-  assert.equal(typeof api.getBrowsableFAQ, "function")
+test("the homepage FAQ is hidden until enabled, and never inherits chat answers or built-in questions", () => {
   const content = contentApi.parseSiteContent({})
   content.faq.items = [
     { id: "custom", enabled: true, keywords: ["Lunch arrangements", "午餐安排"], answer: { en: "Bring your own lunch", zh: "午餐请自行安排" } },
-    { id: "hidden", enabled: false, keywords: ["Hidden"], answer: { en: "Do not publish", zh: "不展示" } },
-    { id: "empty", enabled: true, keywords: ["Empty"], answer: { en: "", zh: "" } },
   ]
-  const published = { content, settings: { conference_date: "2027.4.16-4.18", conference_location: "Jinan", conference_location_zh: "济南", contact_email: "qa@example.test", cfp_enabled: "false" } }
-  for (const locale of ["en", "zh"]) {
-    const rows = api.getBrowsableFAQ(locale, published)
-    assert.equal(rows.length, 7)
-    assert.equal(rows.find(row => row.id === "custom:custom").question, locale === "zh" ? "午餐安排" : "Lunch arrangements")
-    assert.equal(rows.find(row => row.id === "custom:custom").answer, content.faq.items[0].answer[locale])
-    assert.match(rows.find(row => row.id === "builtin:venue").answer, locale === "zh" ? /待公布/ : /announced/)
-    assert.match(rows.find(row => row.id === "builtin:cfp").answer, locale === "zh" ? /关闭/ : /closed/)
-    assert.equal(rows.some(row => /hidden|empty/.test(row.id)), false)
-  }
+  assert.deepEqual(api.getBrowsableFAQ("en", content), [])
+  const item = { id: "public", enabled: true, question: { en: "Can I attend without a laptop?", zh: "需要带电脑吗？" }, answer: { en: "No.", zh: "不需要。" } }
+  const second = { ...item, id: "chinese", question: { en: "", zh: "需要带证件吗？" } }
+  const hidden = { ...item, id: "hidden", enabled: false }
+  content.home.faq = { enabled: true, items: [second, hidden, item] }
+  const published = contentApi.parseSiteContent({ site_content: JSON.stringify(content) })
+  assert.deepEqual(api.getBrowsableFAQ("zh", published).map(row => row.id), ["chinese", "public"])
+  assert.deepEqual(api.getBrowsableFAQ("en", published), [{ id: "public", question: item.question.en, answer: item.answer.en }])
+  assert.equal(api.getConferenceAnswer("Lunch arrangements", "en", { content: published, settings: {} }), "Bring your own lunch")
+  published.home.faq.enabled = false
+  assert.deepEqual(api.getBrowsableFAQ("zh", published), [])
 })
