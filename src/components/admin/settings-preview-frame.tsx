@@ -2,7 +2,7 @@
 
 import { OutreachPageView } from "@/components/content/outreach-views"
 import { ConferenceFAQ } from "@/components/content/conference-faq"
-import { CFPPolicySummary } from "@/components/content/cfp-policy-summary"
+import { CFPPolicyGuide, CFPPolicyStatus } from "@/components/content/cfp-policy-summary"
 import { useEffect, useState } from "react"
 import type { MouseEvent, FormEvent } from "react"
 import { HomeView, SitePageView, VenueView, SponsorsView } from "@/components/content/site-views"
@@ -13,7 +13,7 @@ import { getSettingsIssues } from "@/lib/content/settings-validation"
 import { contentText, parseSiteContent } from "@/lib/content/site-content"
 import type { SiteContent } from "@/lib/content/site-content"
 import { getConferenceAnswer } from "@/lib/content/conference-faq"
-import { parseCFPSettings } from "@/lib/cfp/settings"
+import { getCFPGuide, parseCFPSettings } from "@/lib/cfp/settings"
 import { cfp } from "@/lib/i18n/translations"
 import type { PublishedSession, PublishedSponsor, PublicContentResult } from "@/lib/content/types"
 
@@ -49,14 +49,18 @@ export function readSettingsPreviewMessage(event: Pick<MessageEvent, "source" | 
 
 function CFPPreview({ settings, locale }: { settings: Record<string, string>; locale: "en" | "zh" }) {
   const policy = parseCFPSettings(settings)
+  const guide = getCFPGuide(policy, locale)
   return (
-    <div className="mx-auto max-w-4xl px-4 py-16 [overflow-wrap:anywhere] sm:px-6 lg:px-8">
-      <h1 className="mb-8 text-4xl font-bold">{cfp.title[locale]}</h1>
-      <CFPPolicySummary policy={policy} locale={locale} />
+    <div className="mx-auto max-w-3xl px-4 py-8 [overflow-wrap:anywhere] sm:px-6 sm:py-12 lg:px-8">
+      <header className="mb-5 space-y-3">
+        <h1 className="text-3xl font-bold sm:text-4xl">{cfp.title[locale]}</h1>
+        <CFPPolicyStatus policy={policy} locale={locale} />
+      </header>
       <dl className="space-y-2 text-sm">
         <div><dt className="font-semibold">{locale === "zh" ? "演讲时长" : "Duration"}</dt><dd>{policy.durations.join(", ")} {locale === "zh" ? "分钟" : "min"}</dd></div>
         <div><dt className="font-semibold">{locale === "zh" ? "投稿类型" : "Session type"}</dt><dd>{policy.sessionTypes.map(type => cfp[type][locale]).join(", ")}</dd></div>
       </dl>
+      {guide && <CFPPolicyGuide guide={guide} locale={locale} />}
     </div>
   )
 }

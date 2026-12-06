@@ -34,6 +34,17 @@ const policySchema = z.object({
 
 export type CFPPolicy = z.infer<typeof policySchema>
 
+export function getCFPGuide(policy: CFPPolicy, locale: "en" | "zh") {
+  const copy = (value: CFPPolicy["intro"]) => value[locale].trim() || value.en.trim()
+  const guide = {
+    intro: copy(policy.intro),
+    requirements: copy(policy.requirements),
+    reviewNotes: copy(policy.reviewNotes),
+    contactEmail: policy.contactEmail,
+  }
+  return Object.values(guide).some(Boolean) ? guide : null
+}
+
 export function parseCFPSettings(settings: Record<string, string>): CFPPolicy {
   const enabled = settings.cfp_enabled || "true"
   if (enabled !== "true" && enabled !== "false") throw new Error("invalid_cfp_settings")
