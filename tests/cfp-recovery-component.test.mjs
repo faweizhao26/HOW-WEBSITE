@@ -7,7 +7,7 @@ import ts from "typescript"
 import { cfp, common } from "../src/lib/i18n/translations.ts"
 import { cfpErrors } from "../src/lib/cfp/messages.ts"
 import { CFPError, parseGuestProposalInput, parseProposalInput } from "../src/lib/cfp/service.ts"
-import { cfpDurationOptions, getCFPState, parseCFPSettings } from "../src/lib/cfp/settings.ts"
+import { cfpDurationOptions, getCFPGuide, getCFPState, parseCFPSettings } from "../src/lib/cfp/settings.ts"
 import { AccountRequestError, prepareAccountRequest } from "../src/lib/auth/prepare-account-request.ts"
 import { watchAuthUser } from "../src/lib/auth/watch-auth-user.ts"
 
@@ -30,7 +30,7 @@ function mount({ guest = false, loseFirst = true, storage = new Map() } = {}) {
   const states = [], refs = [], effects = [], transitions = [], calls = []
   const jumps = []
   let stateIndex = 0, refIndex = 0, now = beforeDeadline, initial = true
-  const policy = parseCFPSettings({ cfp_deadline: "2027-04-01" })
+  const policy = parseCFPSettings({ cfp_deadline: "2027-04-01", cfp_intro: "Suggested topics for testing" })
   const owner = guest ? null : user
   function submit(values) {
     calls.push(values)
@@ -55,7 +55,8 @@ function mount({ guest = false, loseFirst = true, storage = new Map() } = {}) {
     "@/lib/cfp/messages": { cfpErrors },
     "@/lib/auth/prepare-account-request": { AccountRequestError, prepareAccountRequest },
     "@/lib/auth/watch-auth-user": { watchAuthUser },
-    "@/lib/cfp/settings": { cfpDurationOptions, getCFPState: policy => getCFPState(policy, now) },
+    "@/lib/cfp/settings": { cfpDurationOptions, getCFPState: policy => getCFPState(policy, now), getCFPGuide },
+    "@/components/content/cfp-policy-summary": { CFPPolicyStatus: "CFPPolicyStatus", CFPPolicyGuide: "CFPPolicyGuide", cfpGuideId: "cfp-guide" },
     "@/lib/cfp/service": { CFPError, parseProposalInput, parseGuestProposalInput, loadCFPData: async () => ({ user: owner, sessions: [], policy }) },
     "@/lib/supabase/client": { createClient: () => ({ auth: { getUser: async () => ({ data: { user: owner }, error: null }), getSession: async () => ({ data: { session: owner ? { user: owner } : null }, error: null }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) } }) },
     "./actions": {
@@ -97,7 +98,7 @@ test("a committed response lost across the CFP deadline remains recoverable from
   await h.settle()
   tree = h.render()
   assert.equal(nodes(tree).some(node => node.type === "form"), false)
-  assert.ok(!text(tree).includes("Go to submission form"))
+  assert.ok(!text(tree).includes("Back to the submission form"))
   assert.ok(!text(tree).includes("Proposal submitted successfully"))
   const recovery = nodes(tree).find(node => node.type === "Button" && text(node).includes("Check last submission"))
   assert.ok(recovery, "Closing the form must retain a result-recovery command")
@@ -112,17 +113,31 @@ test("a committed response lost across the CFP deadline remains recoverable from
   assert.equal(nodes(tree).filter(node => node.type === "h3" && text(node) === "Original proposal").length, 1)
 })
 
-test("the top CFP shortcut selects the new proposal tab and moves focus to it", async () => {
-  const h = mount()
+test("the open CFP puts the form before the long guide, with a shortcut above the form", async () => {
+  const h = mount({ guest: true })
   await h.settle()
+  const page = nodes(h.render())
+  const status = page.findIndex(node => node.type === "CFPPolicyStatus")
+  const guideLink = page.findIndex(node => node.type === "a" && node.props.href === "#cfp-guide")
+  const form = page.findIndex(node => node.type === "form")
+  const guide = page.findIndex(node => node.type === "CFPPolicyGuide")
+  assert.ok(status >= 0 && status < form)
+  assert.ok(guideLink >= 0 && guideLink < form)
+  assert.ok(guide > form)
+})
+
+test("returning from the guide selects the new proposal tab and keeps the entered title", async () => {
+  const h = mount()
+  await fill(h)
   nodes(h.render()).find(node => node.type === "Tabs").props.onValueChange("submissions")
-  const jump = nodes(h.render()).find(node => node.type === "Button" && text(node).includes("Go to submission form"))
+  const jump = nodes(h.render()).find(node => node.type === "Button" && text(node).includes("Back to the submission form"))
   assert.ok(jump)
   jump.props.onClick()
   const tabs = nodes(h.render()).find(node => node.type === "Tabs")
   assert.equal(tabs.props.value, "new")
   assert.equal(tabs.props.id, jump.props["aria-controls"])
   assert.deepEqual(h.jumps, [["focus", tabs.props.id], ["scroll", tabs.props.id]])
+  assert.equal(nodes(h.render()).find(node => node.props.id === "title").props.value, "Original proposal")
 })
 
 test("guest success locks the old form and keeps a reference across a refresh in the same tab", async () => {

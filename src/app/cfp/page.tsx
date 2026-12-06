@@ -1,6 +1,6 @@
 "use client"
 
-import { CFPPolicySummary } from "@/components/content/cfp-policy-summary"
+import { CFPPolicyGuide, CFPPolicyStatus, cfpGuideId } from "@/components/content/cfp-policy-summary"
 import { PrivacyConfirmation } from "@/components/privacy-confirmation"
 import { useLocale } from "@/lib/i18n/provider"
 
@@ -13,7 +13,7 @@ import { CFPError, loadCFPData, ownedProposalPhoto, parseGuestProposalInput, par
 import type { CFPData, CFPErrorCode } from "@/lib/cfp/service"
 import { cfpErrors } from "@/lib/cfp/messages"
 import { prepareGuestPhoto } from "@/lib/cfp/guest-photo"
-import { cfpDurationOptions, getCFPState } from "@/lib/cfp/settings"
+import { cfpDurationOptions, getCFPGuide, getCFPState } from "@/lib/cfp/settings"
 import type { CFPType } from "@/lib/cfp/settings"
 import { submitCFP, submitGuestCFP } from "./actions"
 import { cfp, common } from "@/lib/i18n/translations"
@@ -25,7 +25,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toast } from "sonner"
-import { Plus, ChevronRight, RotateCw, AlertCircle, CircleCheck, Copy, ArrowDown } from "lucide-react"
+import { Plus, ChevronRight, RotateCw, AlertCircle, CircleCheck, Copy, ArrowDown, ArrowUp } from "lucide-react"
 
 const emptySpeaker = { full_name:"", company:"", position:"", bio:"" }
 const selectClass = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -89,6 +89,7 @@ export default function CFPPage() {
   const sessions = data?.sessions || []
   const policy = data?.policy
   const policyState = policy ? getCFPState(policy) : "closed"
+  const guide = policy ? getCFPGuide(policy, locale) : null
 
   const [title, setTitle] = useState("")
   const [abstract, setAbstract] = useState("")
@@ -320,13 +321,17 @@ export default function CFPPage() {
   )
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-4xl font-bold">{cfp.title[locale]}</h1>
-        {policyState === "open" && !receipt && <Button type="button" className="min-h-11" aria-controls={submissionPanelId} disabled={submitting} onClick={goToSubmission}>
-          {zh ? "跳到投稿表单" : "Go to submission form"}<ArrowDown aria-hidden="true" />
-        </Button>}
-      </div>
+    <div className="max-w-3xl mx-auto px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+      <header className="mb-5 space-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+          <h1 className="text-3xl font-bold sm:text-4xl">{cfp.title[locale]}</h1>
+          {guide && <a href={`#${cfpGuideId}`} className="inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-emerald-700 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 dark:text-emerald-400">
+            {zh ? "查看征稿说明" : "Read the CFP guide"}<ArrowDown className="size-4 shrink-0" aria-hidden="true" />
+          </a>}
+        </div>
+        {policy && <CFPPolicyStatus policy={policy} locale={locale} />}
+        {!user && !receipt && policyState === "open" && <p className="text-sm text-muted-foreground">{zh ? "无需登录即可投稿。" : "No account is required to submit."}</p>}
+      </header>
       {receipt && <section aria-labelledby="cfp-receipt-title" className="mb-8 space-y-4 rounded-lg border border-emerald-300 bg-emerald-50 p-5 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-50 sm:p-6">
         <div role="status" className="space-y-2">
           <h2 id="cfp-receipt-title" ref={receiptHeading} tabIndex={-1} className="flex scroll-mt-24 items-center gap-2 text-xl font-semibold">
@@ -345,10 +350,8 @@ export default function CFPPage() {
           {policyState === "open" && <Button type="button" variant="outline" onClick={startAnotherProposal}><Plus />{zh ? "提交另一篇" : "Submit another proposal"}</Button>}
         </div>
       </section>}
-      {policy && <CFPPolicySummary policy={policy} locale={locale} />}
-
       {(!receipt || user) && <Tabs id={submissionPanelId} tabIndex={-1} className="scroll-mt-24 focus:outline-none" value={tab} onValueChange={value => { if (!pending.current) setTab(value) }}>
-        <TabsList className="bg-zinc-900 border border-zinc-800 mb-8">
+        <TabsList className="mb-3">
           <TabsTrigger value="new" disabled={submitting || !!receipt}>
             <Plus className="h-4 w-4 mr-1" />
             {cfp.submitTitle[locale]}
@@ -502,6 +505,11 @@ export default function CFPPage() {
           )}
         </TabsContent>
       </Tabs>}
+      {guide && <CFPPolicyGuide guide={guide} locale={locale}>
+        {policyState === "open" && !receipt && <Button type="button" variant="link" className="min-h-9 px-0 text-emerald-700 dark:text-emerald-400" aria-controls={submissionPanelId} disabled={submitting} onClick={goToSubmission}>
+          <ArrowUp aria-hidden="true" />{zh ? "返回投稿表单" : "Back to the submission form"}
+        </Button>}
+      </CFPPolicyGuide>}
     </div>
   )
 }

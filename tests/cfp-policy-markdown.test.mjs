@@ -6,7 +6,7 @@ import vm from "node:vm"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import ts from "typescript"
-import { getCFPState, parseCFPSettings } from "../src/lib/cfp/settings.ts"
+import { getCFPGuide, getCFPState, parseCFPSettings } from "../src/lib/cfp/settings.ts"
 import { isSiteImageUrl } from "../src/lib/content/article-images.ts"
 
 const require = createRequire(import.meta.url)
@@ -21,11 +21,21 @@ function loadView(filename) {
   vm.runInNewContext(js, context)
   return context.exports
 }
-const { CFPPolicySummary } = loadView("cfp-policy-summary")
+const { CFPPolicyGuide, CFPPolicyStatus } = loadView("cfp-policy-summary")
 
 function render(settings, locale = "zh") {
-  return renderToStaticMarkup(createElement(CFPPolicySummary, { policy: parseCFPSettings(settings), locale }))
+  const guide = getCFPGuide(parseCFPSettings(settings), locale)
+  return guide ? renderToStaticMarkup(createElement(CFPPolicyGuide, { guide, locale })) : ""
 }
+
+test("the compact status never renders the guide and an empty guide is not rendered", () => {
+  const policy = parseCFPSettings({ cfp_deadline: "2099-01-02", cfp_intro: "Long guide" })
+  const html = renderToStaticMarkup(createElement(CFPPolicyStatus, { policy, locale: "en" }))
+  assert.match(html, /CFP open/)
+  assert.match(html, /2099-01-02 23:59/)
+  assert.doesNotMatch(html, /Long guide/)
+  assert.equal(render({ cfp_intro: " \n ", cfp_requirements_zh: " " }), "")
+})
 
 test("CFP uses headings and lists for topics and preserves line breaks in existing plain text", () => {
   const html = render({
