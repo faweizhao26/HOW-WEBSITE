@@ -9,10 +9,11 @@ const api = async () => {
 }
 
 test("public page metadata has distinct bilingual titles and canonical share URLs without query credentials", async () => {
-  const { publicPagePaths, buildPageMetadata } = await api()
+  const { publicPagePaths, optionalPublicPagePaths, buildPageMetadata } = await api()
+  const allPaths = [...publicPagePaths, ...optionalPublicPagePaths]
   for (const locale of ["zh", "en"]) {
     const titles = new Set()
-    for (const path of publicPagePaths) {
+    for (const path of allPaths) {
       const meta = buildPageMetadata(path, locale)
       assert.ok(meta.title && meta.description)
       titles.add(meta.title)
@@ -25,32 +26,47 @@ test("public page metadata has distinct bilingual titles and canonical share URL
       assert.equal(meta.twitter.images[0], "https://how-website.vercel.app/opengraph-image")
       assert.deepEqual(meta.robots, { index: true, follow: true })
     }
-    assert.equal(titles.size, publicPagePaths.length)
+    assert.equal(titles.size, allPaths.length)
   }
   assert.notEqual(buildPageMetadata("/about", "zh").title, buildPageMetadata("/about", "en").title)
+  assert.notEqual(buildPageMetadata("/cfp", "zh").title, buildPageMetadata("/cfp", "en").title)
+  assert.notEqual(buildPageMetadata("/speaker-guide", "zh").title, buildPageMetadata("/speaker-guide", "en").title)
+  assert.notEqual(buildPageMetadata("/media", "zh").title, buildPageMetadata("/media", "en").title)
   assert.equal(buildPageMetadata("/about", "zh", { indexable: false }).robots.index, false)
 })
 
 test("canonical origin is explicit, valid and never derived from a preview or request host", async () => {
   const { siteOrigin } = await api()
+  assert.equal(siteOrigin("https://ivorysql.io/"), "https://ivorysql.io")
   assert.equal(siteOrigin("https://conference.example.test/"), "https://conference.example.test")
   for (const value of ["http://example.test", "https://user:pass@example.test", "https://example.test/private", "https://example.test/?access_token=secret", "invalid"]) assert.throws(() => siteOrigin(value))
 })
 
-test("metadata exports cover public server pages; private pages inherit noindex", async () => {
-  const { publicPagePaths } = await api()
+test("metadata exports cover public pages and gated outreach pages; private pages inherit noindex", async () => {
+  const { publicPagePaths, optionalPublicPagePaths } = await api()
   for (const path of publicPagePaths) {
-    const source = readFileSync(new URL(`../src/app${path === "/" ? "" : path}/page.tsx`, import.meta.url), "utf8")
-    assert.match(source, /export function generateMetadata/)
+    const dir = path === "/" ? "" : path
+    const pageUrl = new URL(`../src/app${dir}/page.tsx`, import.meta.url)
+    const layoutUrl = new URL(`../src/app${dir}/layout.tsx`, import.meta.url)
+    const source = existsSync(layoutUrl) && !readFileSync(pageUrl, "utf8").includes("generateMetadata")
+      ? readFileSync(layoutUrl, "utf8")
+      : readFileSync(pageUrl, "utf8")
+    assert.match(source, /export (?:async )?function generateMetadata/)
     assert.ok(source.includes(`pageMetadata("${path}")`))
+  }
+  for (const path of optionalPublicPagePaths) {
+    const source = readFileSync(new URL(`../src/app${path}/page.tsx`, import.meta.url), "utf8")
+    assert.match(source, /export async function generateMetadata/)
+    assert.ok(source.includes(`buildPageMetadata("${path}"`))
+    assert.ok(source.includes("outreachPageVisible"))
   }
   const root = readFileSync(new URL("../src/app/layout.tsx", import.meta.url), "utf8")
   assert.match(root, /robots: \{ index: false, follow: false \}/)
 })
 
 test("sitemap and robots contain only public canonical routes and no fabricated language URLs", async () => {
-  const { publicPagePaths } = await api()
-  const sitemap = (await import("../src/app/sitemap.ts")).default()
+  const { publicPagePaths, buildSitemapEntries } = await api()
+  const sitemap = await (await import("../src/app/sitemap.ts")).default()
   const robots = (await import("../src/app/robots.ts")).default()
   assert.deepEqual(sitemap.map(x => x.url), publicPagePaths.map(path => `https://how-website.vercel.app${path}`))
   for (const item of sitemap) {
@@ -60,21 +76,47 @@ test("sitemap and robots contain only public canonical routes and no fabricated 
   assert.equal(robots.sitemap, "https://how-website.vercel.app/sitemap.xml")
   assert.ok(robots.rules.disallow.includes("/api/"))
   for (const path of ["/admin", "/auth", "/profile", "/cfp"]) assert.ok(!robots.rules.disallow.includes(path), "HTML routes must be crawlable so their noindex or login redirect can be read")
-  assert.ok(!publicPagePaths.some(x => /^\/(admin|auth|profile|cfp)/.test(x)))
+  assert.ok(!publicPagePaths.some(x => /^\/(admin|auth|profile)/.test(x)))
+
+  const dynamicEntries = buildSitemapEntries({
+    origin: "https://ivorysql.io",
+    extraPaths: ["/speaker-guide", "/media", "/media"],
+    newsItems: [
+      { id: "11111111-1111-4111-8111-111111111111", published_at_zh: "2026-12-01T00:00:00Z", published_at_en: "2026-12-03T00:00:00Z" },
+      { id: "22222222-2222-4222-8222-222222222222", published_at_zh: null, published_at_en: null },
+    ],
+  })
+  assert.ok(dynamicEntries.some(x => x.url === "https://ivorysql.io/cfp" && x.lastModified === undefined))
+  assert.ok(dynamicEntries.some(x => x.url === "https://ivorysql.io/speaker-guide" && x.lastModified === undefined))
+  assert.equal(dynamicEntries.filter(x => x.url === "https://ivorysql.io/media").length, 1)
+  assert.deepEqual(
+    dynamicEntries.find(x => x.url === "https://ivorysql.io/updates/11111111-1111-4111-8111-111111111111"),
+    { url: "https://ivorysql.io/updates/11111111-1111-4111-8111-111111111111", lastModified: "2026-12-03T00:00:00Z" },
+  )
+  assert.equal(dynamicEntries.some(x => x.url.includes("22222222-2222-4222-8222-222222222222")), false)
 })
 
-test("preview deployments and mock previews disable indexing and omit the public sitemap", async () => {
+test("preview deployments, mock previews, and DISABLE_INDEXING disable indexing and omit the public sitemap", async () => {
   const { indexingEnabled } = await api()
   const { default: sitemap } = await import("../src/app/sitemap.ts")
   const { default: robots } = await import("../src/app/robots.ts")
-  const keys = ["VERCEL_ENV", "NEXT_PUBLIC_CONTENT_MODE"]
+  const keys = ["VERCEL_ENV", "NEXT_PUBLIC_CONTENT_MODE", "DISABLE_INDEXING"]
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]))
   try {
-    for (const [environment, mode] of [["preview", "supabase"], ["production", "mock"]]) {
-      process.env.VERCEL_ENV = environment
-      process.env.NEXT_PUBLIC_CONTENT_MODE = mode
+    for (const [environment, mode, disableIndexing] of [
+      ["preview", "supabase", undefined],
+      ["production", "mock", undefined],
+      ["production", "supabase", "true"],
+      ["production", "supabase", "1"],
+    ]) {
+      if (environment === undefined) delete process.env.VERCEL_ENV
+      else process.env.VERCEL_ENV = environment
+      if (mode === undefined) delete process.env.NEXT_PUBLIC_CONTENT_MODE
+      else process.env.NEXT_PUBLIC_CONTENT_MODE = mode
+      if (disableIndexing === undefined) delete process.env.DISABLE_INDEXING
+      else process.env.DISABLE_INDEXING = disableIndexing
       assert.equal(indexingEnabled(), false)
-      assert.deepEqual(sitemap(), [])
+      assert.deepEqual(await sitemap(), [])
       assert.deepEqual(robots(), { rules: { userAgent: "*", disallow: "/" } })
     }
   } finally {

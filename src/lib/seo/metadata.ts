@@ -46,10 +46,30 @@ const pages = {
     zh: ["大会报名 | HOW 2027", "查看 HOW 2027 当前票种与渠道码要求，登录后填写并确认报名信息。"],
     en: ["Registration | HOW 2027", "Review HOW 2027 ticket options and channel-code requirements. Sign in to complete and confirm your registration."],
   },
+  "/cfp": {
+    zh: ["议题征集 | HOW 2027", "向 HOW 2027 提交 PostgreSQL 技术演讲、工作坊或圆桌议题提案，查看征稿说明与截止时间。"],
+    en: ["Call for Proposals | HOW 2027", "Submit a talk, workshop, or panel proposal to HOW 2027 and review the conference CFP guidelines and deadline."],
+  },
 } as const
 
+const optionalPages = {
+  "/speaker-guide": {
+    zh: ["讲者指南 | HOW 2027", "查看 HOW 2027 讲者准备指引、演讲安排与现场注意事项。"],
+    en: ["Speaker Guide | HOW 2027", "Read the HOW 2027 speaker guide, presentation logistics, and on-site instructions."],
+  },
+  "/media": {
+    zh: ["宣传资料 | HOW 2027", "获取 HOW 2027 官方宣传物料、品牌视觉与大会介绍资料。"],
+    en: ["Media Kit | HOW 2027", "Access official HOW 2027 promotional materials, branding assets, and conference media resources."],
+  },
+} as const
+
+const allPages = { ...pages, ...optionalPages } as const
+
 export type PublicPagePath = keyof typeof pages
+export type OptionalPublicPagePath = keyof typeof optionalPages
+export type MetadataPagePath = keyof typeof allPages
 export const publicPagePaths = Object.keys(pages) as PublicPagePath[]
+export const optionalPublicPagePaths = Object.keys(optionalPages) as OptionalPublicPagePath[]
 
 export function siteOrigin(value = process.env.SITE_URL || "https://how-website.vercel.app"): string {
   const url = new URL(value)
@@ -60,12 +80,59 @@ export function siteOrigin(value = process.env.SITE_URL || "https://how-website.
 }
 
 export function indexingEnabled() {
-  return process.env.VERCEL_ENV !== "preview" && process.env.NEXT_PUBLIC_CONTENT_MODE !== "mock"
+  const disabled = process.env.DISABLE_INDEXING?.trim().toLowerCase()
+  return (
+    disabled !== "true" &&
+    disabled !== "1" &&
+    process.env.VERCEL_ENV !== "preview" &&
+    process.env.NEXT_PUBLIC_CONTENT_MODE !== "mock"
+  )
 }
 
-export function buildPageMetadata(path: PublicPagePath, locale: Locale, options: { indexable?: boolean } = {}): Metadata {
+export type SitemapNewsItem = {
+  id: string
+  published_at_zh?: string | null
+  published_at_en?: string | null
+}
+
+function latestPublishedDate(item: SitemapNewsItem): string | undefined {
+  const dates = [item.published_at_zh, item.published_at_en]
+    .filter((value): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value)))
+    .sort()
+  return dates.at(-1)
+}
+
+export function buildSitemapEntries(options: {
+  origin?: string
+  extraPaths?: readonly OptionalPublicPagePath[]
+  newsItems?: readonly SitemapNewsItem[]
+} = {}) {
+  const origin = options.origin ?? siteOrigin()
+  const seen = new Set<string>()
+  const entries: { url: string; lastModified?: string }[] = []
+
+  for (const path of [...publicPagePaths, ...(options.extraPaths ?? [])]) {
+    const url = `${origin}${path}`
+    if (seen.has(url)) continue
+    seen.add(url)
+    entries.push({ url })
+  }
+
+  for (const item of options.newsItems ?? []) {
+    const lastModified = latestPublishedDate(item)
+    if (!lastModified || !item.id) continue
+    const url = `${origin}/updates/${encodeURIComponent(item.id)}`
+    if (seen.has(url)) continue
+    seen.add(url)
+    entries.push({ url, lastModified })
+  }
+
+  return entries
+}
+
+export function buildPageMetadata(path: MetadataPagePath, locale: Locale, options: { indexable?: boolean } = {}): Metadata {
   const origin = siteOrigin()
-  const [title, description] = pages[path][locale]
+  const [title, description] = allPages[path][locale]
   const canonical = `${origin}${path}`
   const image = `${origin}/opengraph-image`
   return {
