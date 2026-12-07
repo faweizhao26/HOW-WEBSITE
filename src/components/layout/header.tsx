@@ -129,19 +129,19 @@ export function Header({ locale, initialTheme }: { locale: Locale; initialTheme:
                 {isAdmin && <Link href="/admin" className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-sm font-medium text-emerald-700 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 dark:text-emerald-400 dark:hover:bg-emerald-950/50"><LayoutDashboard className="size-4" aria-hidden="true" />{locale === "zh" ? "管理后台" : "Admin"}</Link>}
                 <NotificationLink locale={locale} count={unreadCount} />
                 <Link href="/profile">
-                  <Button variant="ghost" size="sm" className="text-zinc-400">
+                  <Button variant="ghost" size="sm" className="text-zinc-700 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white">
                     {locale === "zh" ? "个人中心" : "Profile"}
                   </Button>
                 </Link>
                 <form action="/auth/signout" method="post" onSubmit={handleLogout}>
-                  <Button type="submit" variant="ghost" size="sm" className="text-zinc-400">
+                  <Button type="submit" variant="ghost" size="sm" className="text-zinc-700 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white">
                     {navigation.logout[locale]}
                   </Button>
                 </form>
               </div>
             ) : (
               <Link href="/auth/login">
-                <Button variant="ghost" size="sm" className="text-zinc-400">
+                <Button variant="ghost" size="sm" className="text-zinc-700 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white">
                   {navigation.login[locale]}
                 </Button>
               </Link>
@@ -179,22 +179,22 @@ export function Header({ locale, initialTheme }: { locale: Locale; initialTheme:
                 <LanguageSwitcher locale={locale} />
               </div>
               <div className="flex items-center gap-3">
-                <Link href="/cfp" onNavigate={() => setMobileOpen(false)} className="text-sm text-emerald-400 font-medium">
+                <Link href="/cfp" onNavigate={() => setMobileOpen(false)} className="text-sm text-emerald-700 dark:text-emerald-400 font-medium">
                   {navigation.cfp[locale]}
                 </Link>
                 {user ? (
                   <>
-                    <Link href="/profile" onNavigate={() => setMobileOpen(false)} className="text-sm text-zinc-400">
+                    <Link href="/profile" onNavigate={() => setMobileOpen(false)} className="text-sm text-zinc-700 dark:text-zinc-300">
                       {locale === "zh" ? "个人中心" : "Profile"}
                     </Link>
                   <form action="/auth/signout" method="post" onSubmit={handleLogout}>
-                      <button type="submit" className="text-sm text-zinc-400">
+                      <button type="submit" className="text-sm text-zinc-700 dark:text-zinc-300">
                         {navigation.logout[locale]}
                       </button>
                     </form>
                   </>
                 ) : (
-                  <Link href="/auth/login" onNavigate={() => setMobileOpen(false)} className="text-sm text-zinc-400">
+                  <Link href="/auth/login" onNavigate={() => setMobileOpen(false)} className="text-sm text-zinc-700 dark:text-zinc-300">
                     {navigation.login[locale]}
                   </Link>
                 )}
