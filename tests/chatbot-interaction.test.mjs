@@ -57,9 +57,16 @@ function widget(locale = "zh", path = "/") {
   if (tree === null) return { isHidden: () => true }
   control("button").onClick()
   render()
+  render()
   return {
     type(text) { control(Input).onChange({ target: { value: text } }); render() },
     send() { control(Button).onClick(); render() },
+    quickQuestion(label) {
+      const chip = nodes(tree).find(node => node.type === "button" && node.props?.children === label)
+      assert.ok(chip, `Quick question chip not found: ${label}`)
+      chip.props.onClick()
+      render()
+    },
     enter(isComposing = false) {
       control(Input).onKeyDown({ key: "Enter", nativeEvent: { isComposing }, preventDefault() {} })
       render()
@@ -107,4 +114,15 @@ test("ordinary Enter sends one English question and whitespace sends nothing", (
   assert.match(h.messages()[1].text, /arrangements are to be announced/)
   h.type("   "); h.send(); h.flush()
   assert.equal(h.messages().length, 2)
+})
+
+test("clicking a quick-question chip sends the prompt and returns a canonical answer", () => {
+  const h = widget("zh")
+  h.quickQuestion("举办城市与会场")
+  h.flush()
+  const messages = h.messages()
+  assert.deepEqual(messages.map(message => message.role), ["user", "bot"])
+  assert.equal(messages[0].text, "举办城市与会场")
+  assert.match(messages[1].text, /举办城市：/)
+  assert.match(messages[1].text, /会场待公布/)
 })

@@ -14,6 +14,9 @@ test("FAQ canonical facts follow released venue, contact and CFP closure", () =>
   assert.match(api.getConferenceAnswer("投稿", "zh", published), /关闭/)
   content.venue.confirmed = false
   assert.doesNotMatch(api.getConferenceAnswer("会场", "zh", published), /测试场地/)
+  assert.match(api.getConferenceAnswer("城市", "zh", published), /济南/)
+  assert.match(api.getConferenceAnswer("城市", "zh", published), /会场待公布/)
+  assert.match(api.getConferenceAnswer("Which city is HOW 2027 in?", "en", published), /Jinan/)
 })
 test("custom literal keywords and disabled answers use the released content only", () => {
   const content = contentApi.parseSiteContent({})

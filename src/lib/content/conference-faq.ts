@@ -35,8 +35,16 @@ export function getConferenceAnswer(question: string, locale: "en" | "zh", publi
     const city = zh ? settings.conference_location_zh : settings.conference_location
     return zh ? `大会日期：${date}。地点：${city || "待公布"}。最新议程请查看议程页面。` : `Conference dates: ${date}. Location: ${city || "TBA"}. See the Schedule page for the latest published program.`
   }
-  if (/venue|location|where|place|address|地点|哪里|在哪|地址|会场/.test(q)) {
-    if (!content.venue.confirmed) return zh ? "会场待公布。具体地址和现场指引将在确认后更新到会场页面。" : "Venue to be announced. The address and directions will appear on the Venue page once confirmed."
+  if (/venue|location|city|where|place|address|城市|举办地|地点|哪里|在哪|地址|会场/.test(q)) {
+    const city = (zh ? settings.conference_location_zh : settings.conference_location)?.trim()
+    if (!content.venue.confirmed) {
+      if (city) {
+        return zh
+          ? `举办城市：${city}。具体会场待公布，地址和现场指引将在确认后更新到会场页面。`
+          : `Host city: ${city}. Specific venue to be announced; the address and directions will appear on the Venue page once confirmed.`
+      }
+      return zh ? "会场待公布。具体地址和现场指引将在确认后更新到会场页面。" : "Venue to be announced. The address and directions will appear on the Venue page once confirmed."
+    }
     return [contentText(content.venue.name, locale), contentText(content.venue.address, locale), contentText(content.venue.directions, locale)].filter(Boolean).join("\n")
   }
   if (/cfp|submit|proposal|speak|talk|session|议题|投递|演讲|提交|投稿/.test(q) && !/speaker|讲者|讲师|嘉宾/.test(q)) {

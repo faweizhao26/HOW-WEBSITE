@@ -11,6 +11,11 @@ import { getConferenceAnswer, loadConferenceFAQ } from "@/lib/content/conference
 import type { FAQPublishedContent } from "@/lib/content/conference-faq"
 import { contentText } from "@/lib/content/site-content"
 
+const quickQuestions = {
+  zh: ["时间与城市", "举办城市与会场", "如何投稿", "怎么报名", "赞助联系"],
+  en: ["Dates & city", "Host city & venue", "How to submit CFP", "How to register", "Sponsorship"],
+} as const
+
 export function ChatbotWidget({ published }: { published: FAQPublishedContent | null }) {
   const locale = useLocale()
   const pathname = usePathname()
@@ -43,8 +48,8 @@ export function ChatbotWidget({ published }: { published: FAQPublishedContent | 
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
   }, [messages])
 
-  function handleSend() {
-    const q = input.trim()
+  function sendQuestion(raw: string) {
+    const q = raw.trim()
     if (!q || refreshing) return
     const answer = getConferenceAnswer(q, locale, currentPublished)
     setMessages(current => [
@@ -52,6 +57,12 @@ export function ChatbotWidget({ published }: { published: FAQPublishedContent | 
       { role: "user", text: q },
       { role: "bot", text: answer },
     ])
+  }
+
+  function handleSend() {
+    const q = input.trim()
+    if (!q || refreshing) return
+    sendQuestion(q)
     setInput("")
   }
 
@@ -85,13 +96,29 @@ export function ChatbotWidget({ published }: { published: FAQPublishedContent | 
 
           <div className="flex-1 overflow-y-auto p-4 space-y-3">
             {messages.length === 0 && (
-              <div className="flex gap-2">
-                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center shrink-0">
-                  <Bot className="h-4 w-4 text-white" aria-hidden="true" />
+              <div className="space-y-3">
+                <div className="flex gap-2">
+                  <div className="w-8 h-8 rounded-full bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center shrink-0">
+                    <Bot className="h-4 w-4 text-white" aria-hidden="true" />
+                  </div>
+                  <div className="bg-zinc-100 dark:bg-zinc-800 rounded-2xl rounded-tl-sm px-4 py-3 text-sm text-zinc-800 dark:text-zinc-200 max-w-[80%]">
+                    {refreshing ? (locale === "zh" ? "正在读取最新大会信息..." : "Loading the latest conference information...") : greeting}
+                  </div>
                 </div>
-                <div className="bg-zinc-100 dark:bg-zinc-800 rounded-2xl rounded-tl-sm px-4 py-3 text-sm text-zinc-800 dark:text-zinc-200 max-w-[80%]">
-                  {refreshing ? (locale === "zh" ? "正在读取最新大会信息..." : "Loading the latest conference information...") : greeting}
-                </div>
+                {!refreshing && currentPublished && (
+                  <div className="flex flex-wrap gap-2 pl-10" aria-label={locale === "zh" ? "快捷提问" : "Quick questions"}>
+                    {quickQuestions[locale].map(question => (
+                      <button
+                        key={question}
+                        type="button"
+                        onClick={() => sendQuestion(question)}
+                        className="rounded-full border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs font-medium text-emerald-800 transition-colors hover:bg-emerald-100 dark:border-emerald-800/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-900/60"
+                      >
+                        {question}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
             {messages.map((m, i) => (
